@@ -1,0 +1,334 @@
+using System;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+
+namespace Vitals
+{
+    public partial class FlyoutWindow : Window
+    {
+        public DateTime LastHidden { get; private set; } = DateTime.MinValue;
+        public event Action VisibilityToggled;
+        const double ShadowMargin = 16; // DIPs (Root Margin)
+        const double Gap = 12;          // distância da barra de tarefas, como no Windows 11
+
+        public FlyoutWindow(FlyoutVM vm)
+        {
+            InitializeComponent();
+            DataContext = vm;
+            Deactivated += (s, e) => HideFlyout();
+            PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape) HideFlyout(); };
+            SourceInitialized += (s, e) =>
+            {
+                var h = new WindowInteropHelper(this).Handle;
+                int ex = GetWindowLong(h, GWL_EXSTYLE);
+                SetWindowLong(h, GWL_EXSTYLE, ex | WS_EX_TOOLWINDOW);
+            };
+            SizeChanged += (s, e) => { if (IsVisible) Reposition(); };
+            Cards.PreviewMouseLeftButtonDown += Cards_PreviewMouseLeftButtonDown;
+            Cards.PreviewMouseMove += Cards_PreviewMouseMove;
+            Cards.PreviewMouseLeftButtonUp += Cards_PreviewMouseLeftButtonUp;
+            Cards.LostMouseCapture += (s, e) => { if (_drag != null) { _drag.IsDragging = false; _drag = null; } };
+        }
+
+        Native.POINT _anchor;
+
+        public void ShowFlyout()
+        {
+            Native.GetCursorPos(out _anchor);
+            try
+            {
+                var scr = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(_anchor.X, _anchor.Y));
+                double sc = Native.GetMonitorScale(_anchor);
+                MaxHeight = scr.WorkingArea.Height / sc - 2 * Gap + 2 * ShadowMargin;
+            }
+            catch { }
+            _closing = false;
+            Root.BeginAnimation(OpacityProperty, null);
+            Slide.BeginAnimation(TranslateTransform.YProperty, null);
+            Root.Opacity = 0;
+            if (!IsVisible)
+            {
+                Left = -32000; Top = -32000;
+                Show();
+            }
+            UpdateLayout();
+            Reposition();
+            Activate();
+            var h = new WindowInteropHelper(this).Handle;
+            Native.SetForegroundWindow(h);
+            Focus();
+
+            // Igual aos painéis do Windows 11: sobe "de dentro" da barra de tarefas,
+            // rápido no começo e freando no fim, com um fade bem curto.
+            double from = Math.Min(Math.Max(Root.ActualHeight * 0.35, 80), 220);
+            Slide.BeginAnimation(TranslateTransform.YProperty, Spline(from, 0, 300, 0.1, 0.9, 0.2, 1.0));
+            Root.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(110)));
+            VisibilityToggled?.Invoke();
+        }
+
+        bool _closing;
+        public bool IsOpen => IsVisible && !_closing;
+        public bool SettingsOpen => VM.Page == "settings";
+
+        public void HideFlyout()
+        {
+            if (!IsVisible || _closing) return;
+            _closing = true;
+            LastHidden = DateTime.Now;
+            EndEdit();
+            double to = Math.Min(Math.Max(Root.ActualHeight * 0.25, 60), 160);
+            var slide = Spline(Slide.Y, to, 160, 0.7, 0.0, 1.0, 0.5);
+            slide.Completed += (s, e) =>
+            {
+                if (!_closing) return; // reaberto no meio da animação
+                Hide();
+                _closing = false;
+                VM.Page = "main";
+                Root.BeginAnimation(OpacityProperty, null);
+                Slide.BeginAnimation(TranslateTransform.YProperty, null);
+                VisibilityToggled?.Invoke();
+            };
+            Slide.BeginAnimation(TranslateTransform.YProperty, slide);
+            Root.BeginAnimation(OpacityProperty, new DoubleAnimation(Root.Opacity, 0, TimeSpan.FromMilliseconds(160)) { BeginTime = TimeSpan.FromMilliseconds(20) });
+        }
+
+        static DoubleAnimationUsingKeyFrames Spline(double from, double to, int ms, double x1, double y1, double x2, double y2)
+        {
+            var a = new DoubleAnimationUsingKeyFrames();
+            a.KeyFrames.Add(new DiscreteDoubleKeyFrame(from, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+            a.KeyFrames.Add(new SplineDoubleKeyFrame(to, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(ms)), new KeySpline(x1, y1, x2, y2)));
+            return a;
+        }
+
+        // ---------------- modo de edição (lápis) ----------------
+
+        FlyoutVM VM => (FlyoutVM)DataContext;
+        ItemVM _drag;
+        Point _dragStart;
+        bool _dragMoved;
+
+        void OnToggleEdit(object sender, RoutedEventArgs e)
+        {
+            if (VM.EditMode) EndEdit();
+            else VM.EditMode = true;
+        }
+
+        void EndEdit()
+        {
+            if (!VM.EditMode) return;
+            StopDrag();
+            VM.EditMode = false;
+            VM.SaveOrder();
+        }
+
+        void OnMoveUp(object sender, RoutedEventArgs e)
+        {
+            if ((sender as FrameworkElement)?.DataContext is ItemVM it) { int i = VM.Items.IndexOf(it); VM.Move(i, i - 1); }
+        }
+
+        void OnMoveDown(object sender, RoutedEventArgs e)
+        {
+            if ((sender as FrameworkElement)?.DataContext is ItemVM it) { int i = VM.Items.IndexOf(it); VM.Move(i, i + 1); }
+        }
+
+        void Cards_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (!VM.EditMode) return;
+            if (FindParent<System.Windows.Controls.Button>(e.OriginalSource as DependencyObject) != null) return;
+            ItemVM it = null;
+            for (var d = e.OriginalSource as DependencyObject; d != null && it == null;
+                 d = d is Visual ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
+                if (d is FrameworkElement f && f.DataContext is ItemVM vm) it = vm;
+            if (it == null) return;
+            _drag = it;
+            _dragStart = e.GetPosition(Cards);
+            _dragMoved = false;
+            it.IsDragging = true;
+            Cards.CaptureMouse();
+            e.Handled = true;
+        }
+
+        void Cards_PreviewMouseMove(object sender, MouseEventArgs e)
+        {
+            if (_drag == null || !Cards.IsMouseCaptured) return;
+            var pos = e.GetPosition(Cards);
+            if (!_dragMoved && Math.Abs(pos.Y - _dragStart.Y) < 4) return;
+            _dragMoved = true;
+            int cur = VM.Items.IndexOf(_drag);
+            for (int i = 0; i < VM.Items.Count; i++)
+            {
+                if (i == cur) continue;
+                if (Cards.ItemContainerGenerator.ContainerFromIndex(i) is not FrameworkElement c) continue;
+                var top = c.TranslatePoint(new Point(0, 0), Cards).Y;
+                var mid = top + c.ActualHeight / 2;
+                bool cross = i > cur ? pos.Y > mid && pos.Y < top + c.ActualHeight + 6 : pos.Y < mid && pos.Y > top - 6;
+                if (cross) { VM.Move(cur, i); break; }
+            }
+        }
+
+        void Cards_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        {
+            if (_drag == null) return;
+            StopDrag();
+            e.Handled = true;
+        }
+
+        void StopDrag()
+        {
+            if (_drag != null) _drag.IsDragging = false;
+            _drag = null;
+            if (Cards.IsMouseCaptured) Cards.ReleaseMouseCapture();
+        }
+
+        static T FindParent<T>(DependencyObject d) where T : DependencyObject
+        {
+            while (d != null)
+            {
+                if (d is T t) return t;
+                d = d is Visual || d is System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d);
+            }
+            return null;
+        }
+
+        void Reposition()
+        {
+            var screen = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(_anchor.X, _anchor.Y));
+            var wa = screen.WorkingArea;
+            var b = screen.Bounds;
+            double scale = Native.GetMonitorScale(_anchor);
+            int w = (int)Math.Round(ActualWidth * scale);
+            int hgt = (int)Math.Round(ActualHeight * scale);
+            int margin = (int)Math.Round(ShadowMargin * scale);
+            int gap = (int)Math.Round(Gap * scale);
+
+            int x = wa.Right - gap - w + margin;
+            int y;
+            if (wa.Top > b.Top) y = wa.Top + gap - margin;          // barra em cima
+            else y = wa.Bottom - gap - hgt + margin;                   // barra embaixo (padrão)
+            if (wa.Left > b.Left && _anchor.X < wa.Left) x = wa.Left + gap - margin; // barra na esquerda
+            if (y < wa.Top - margin) y = wa.Top - margin;
+
+            var h = new WindowInteropHelper(this).Handle;
+            Native.SetWindowPos(h, Native.HWND_TOPMOST, x, y, 0, 0, Native.SWP_NOSIZE);
+        }
+
+        // ---------------- configurações (engrenagem) ----------------
+
+        static readonly Brush Accent = new SolidColorBrush(Color.FromRgb(0x4C, 0xC2, 0xFF));
+        bool _checking;
+
+        void OnSettings(object sender, RoutedEventArgs e)
+        {
+            AutoUpdate.IsChecked = Settings.Current.AutoUpdate;
+            VersionText.Text = "Vitals " + Updater.CurrentText;
+            if (Updater.Ready != null) ShowReady(Updater.Ready);
+            else if (!_checking) { UpdateStatus.Text = "Veja se tem uma versão nova do Vitals."; UpdateButton.Content = "Procurar atualizações"; UpdateButton.Style = (Style)FindResource("Pill"); }
+            VM.Page = "settings";
+        }
+
+        void OnBack(object sender, RoutedEventArgs e) => VM.Page = VM.Page == "notes" ? "settings" : "main";
+
+        async void OnCheckUpdates(object sender, RoutedEventArgs e)
+        {
+            if (Updater.Ready != null) { Install(); return; }
+            if (_checking) return;
+            _checking = true;
+            UpdateButton.IsEnabled = false;
+            UpdateStatus.Text = "Procurando...";
+            try
+            {
+                var (r, info) = await Updater.CheckAsync();
+                switch (r)
+                {
+                    case Updater.Result.Found:
+                        UpdateStatus.Text = $"Versão {info.Version} encontrada. Baixando...";
+                        if (await Updater.DownloadAsync(info)) ShowReady(info);
+                        else UpdateStatus.Text = "Não consegui baixar a versão nova. Tente de novo mais tarde.";
+                        break;
+                    case Updater.Result.UpToDate: UpdateStatus.Text = "Você já tem a versão mais nova."; break;
+                    case Updater.Result.NoReleases: UpdateStatus.Text = "Ainda não tem nenhuma versão publicada."; break;
+                    default: UpdateStatus.Text = "Sem conexão com a internet. Tente de novo mais tarde."; break;
+                }
+            }
+            finally { _checking = false; UpdateButton.IsEnabled = true; }
+        }
+
+        public void ShowReady(UpdateInfo info)
+        {
+            UpdateStatus.Text = $"A versão {info.Version} está pronta. Leva poucos segundos e o Vitals abre de novo sozinho.";
+            UpdateButton.Content = "Atualizar agora";
+            UpdateButton.Style = (Style)FindResource("AccentPill");
+        }
+
+        void Install()
+        {
+            if (!((App)Application.Current).InstallUpdate()) UpdateStatus.Text = "A atualização foi cancelada. Clique de novo quando quiser.";
+        }
+
+        void OnAutoUpdate(object sender, RoutedEventArgs e)
+        {
+            Settings.Current.AutoUpdate = AutoUpdate.IsChecked == true;
+            Settings.Current.Save();
+        }
+
+        void OnOpenGitHub(object sender, RoutedEventArgs e)
+        {
+            HideFlyout();
+            try { Process.Start(new ProcessStartInfo(Updater.RepoUrl) { UseShellExecute = true }); } catch { }
+        }
+
+        void OnShowNotes(object sender, RoutedEventArgs e)
+        {
+            NotesList.Children.Clear();
+            var cur = Updater.CurrentText;
+            foreach (var n in ReleaseNotes.All())
+            {
+                var card = new Border { CornerRadius = new CornerRadius(6), Background = new SolidColorBrush(Color.FromRgb(0x32, 0x32, 0x32)), BorderBrush = new SolidColorBrush(Color.FromRgb(0x38, 0x38, 0x38)), BorderThickness = new Thickness(1), Padding = new Thickness(14, 10, 14, 12), Margin = new Thickness(0, 0, 0, 6) };
+                var sp = new StackPanel();
+                var head = new StackPanel { Orientation = Orientation.Horizontal };
+                head.Children.Add(new TextBlock { Text = "Versão " + n.Version, FontSize = 13, FontWeight = FontWeights.SemiBold });
+                if (n.Version == cur)
+                    head.Children.Add(new Border { CornerRadius = new CornerRadius(3), Background = Accent, Padding = new Thickness(6, 1, 6, 2), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
+                        Child = new TextBlock { Text = "ATUAL", FontSize = 9.5, FontWeight = FontWeights.Bold, Foreground = Brushes.Black } });
+                sp.Children.Add(head);
+                foreach (var it in n.Items)
+                {
+                    var row = new Grid { Margin = new Thickness(0, 5, 0, 0) };
+                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(14) });
+                    row.ColumnDefinitions.Add(new ColumnDefinition());
+                    row.Children.Add(new TextBlock { Text = "•", Foreground = new SolidColorBrush(Color.FromRgb(0xA8, 0xA8, 0xA8)) });
+                    var tb = new TextBlock { Text = it, TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Color.FromRgb(0xD6, 0xD6, 0xD6)), FontSize = 12 };
+                    Grid.SetColumn(tb, 1);
+                    row.Children.Add(tb);
+                    sp.Children.Add(row);
+                }
+                card.Child = sp;
+                NotesList.Children.Add(card);
+            }
+            VM.Page = "notes";
+        }
+
+        void OnTaskManager(object sender, RoutedEventArgs e)
+        {
+            HideFlyout();
+            try { Process.Start(new ProcessStartInfo("taskmgr.exe") { UseShellExecute = true }); } catch { }
+        }
+
+        void OnExit(object sender, RoutedEventArgs e)
+        {
+            HideFlyout();
+            ((App)Application.Current).ExitApp();
+        }
+
+        const int GWL_EXSTYLE = -20;
+        const int WS_EX_TOOLWINDOW = 0x00000080;
+        [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+        [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
+    }
+}

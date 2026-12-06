@@ -1,0 +1,342 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.IO;
+using System.Linq;
+using System.Security.Principal;
+using System.Threading;
+using System.Windows;
+using System.Windows.Interop;
+using Microsoft.Win32;
+using Forms = System.Windows.Forms;
+
+namespace Vitals
+{
+    public partial class App : Application
+    {
+        const string MsgWindowTitle = "Vitals.MessageWindow.7F3A";
+        const string TaskName = "Vitals";
+        static readonly uint WM_VITALS_SHOW = Native.RegisterWindowMessage("Vitals.ShowFlyout");
+
+        Forms.NotifyIcon _tray;
+        Icon _trayIcon;
+        HwndSource _msgWindow;
+        HardwareService _hw;
+        FlyoutWindow _flyout;
+        FlyoutVM _vm;
+        bool _exiting;
+
+        protected override void OnStartup(StartupEventArgs e)
+        {
+            base.OnStartup(e);
+            var args = e.Args.Select(a => a.ToLowerInvariant()).ToArray();
+            bool fromStartup = args.Contains("--startup");
+            bool show = !fromStartup;
+
+            // Já tem um Vitals rodando? Só pede para ele abrir o painel.
+            var existing = Native.FindWindow(null, MsgWindowTitle);
+            if (existing != IntPtr.Zero)
+            {
+                if (show) Native.PostMessage(existing, WM_VITALS_SHOW, IntPtr.Zero, IntPtr.Zero);
+                Shutdown();
+                return;
+            }
+
+            bool elevated = IsElevated();
+            IsElevatedProcess = elevated;
+            if (!elevated && !args.Contains("--no-admin"))
+            {
+                // 1) tarefa agendada criada pelo instalador: abre como administrador sem perguntar
+                if (RunScheduledTask())
+                {
+                    if (show) SignalWhenReady();
+                    Shutdown();
+                    return;
+                }
+                // 2) sem a tarefa: pede permissão ao Windows
+                try
+                {
+                    Process.Start(new ProcessStartInfo(Environment.ProcessPath, show ? "--show" : "--startup") { UseShellExecute = true, Verb = "runas" });
+                    Shutdown();
+                    return;
+                }
+                catch { /* o usuário recusou: segue sem administrador */ }
+            }
+
+            CreateMessageWindow();
+
+            _vm = new FlyoutVM();
+            _flyout = new FlyoutWindow(_vm);
+            _flyout.VisibilityToggled += () => { if (_hw != null) { _hw.Fast = _flyout.IsVisible; if (_flyout.IsVisible) _hw.Poke(); } };
+
+            CreateTray();
+
+            _hw = new HardwareService(elevated);
+            _hw.Updated += snap => Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (_exiting) return;
+                _vm.Apply(snap);
+                try
+                {
+                    var tip = snap.Tooltip ?? "Vitals";
+                    _tray.Text = tip.Length > 127 ? tip.Substring(0, 127) : tip;
+                }
+                catch { }
+            }));
+            _hw.Start();
+
+            SystemEvents.UserPreferenceChanged += (s, ev) => Dispatcher.BeginInvoke(new Action(RefreshTrayIcon));
+            SystemEvents.DisplaySettingsChanged += (s, ev) => Dispatcher.BeginInvoke(new Action(RefreshTrayIcon));
+
+            // No Windows 11 ícones novos ficam escondidos no "^". Na primeira vez, mostra direto na barra.
+            var promoteTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
+            int tries = 0;
+            promoteTimer.Tick += (s, ev) => { tries++; if (TrayPromoter.TryPromoteOnce() || tries >= 5) promoteTimer.Stop(); };
+            promoteTimer.Start();
+
+            SetupUpdates();
+
+            if (show) Dispatcher.BeginInvoke(new Action(() => _flyout.ShowFlyout()), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        }
+
+        // ---------------- atualizações ----------------
+
+        public static bool IsElevatedProcess { get; private set; }
+        bool _updateBalloon;
+        System.Windows.Threading.DispatcherTimer _updateTimer;
+
+        void SetupUpdates()
+        {
+            var cur = Updater.CurrentText;
+            var st = Settings.Current;
+            if (st.LastRunVersion != cur)
+            {
+                // quem já usava uma versão anterior (tem configurações salvas) recebe o aviso
+                if (st.LastRunVersion != null || Settings.Existed)
+                    ShowBalloon($"Vitals atualizado para a versão {cur}", "Veja o que mudou na engrenagem > Notas de atualização.", false);
+                st.LastRunVersion = cur;
+                st.Save();
+            }
+            Updater.UpdateReady += info => Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (_flyout.IsOpen && _flyout.SettingsOpen) _flyout.ShowReady(info);
+                ShowBalloon($"Vitals {info.Version} está pronto", "Clique aqui para atualizar. Leva poucos segundos e o Vitals abre de novo sozinho.", true);
+            }));
+            _tray.BalloonTipClicked += (s, e) => { if (_updateBalloon) InstallUpdate(); };
+            _tray.BalloonTipClosed += (s, e) => _updateBalloon = false;
+            // primeira verificação alguns segundos depois de abrir, depois a cada 6 horas
+            _updateTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
+            _updateTimer.Tick += async (s, e) =>
+            {
+                _updateTimer.Interval = TimeSpan.FromHours(6);
+                if (Settings.Current.AutoUpdate && Updater.Ready == null) await Updater.BackgroundCheckAsync();
+            };
+            _updateTimer.Start();
+        }
+
+        void ShowBalloon(string title, string text, bool update)
+        {
+            _updateBalloon = update;
+            try { _tray.ShowBalloonTip(8000, title, text, Forms.ToolTipIcon.None); } catch { }
+        }
+
+        /// <summary>Roda o instalador baixado e fecha o Vitals; o instalador abre ele de novo no fim.</summary>
+        public bool InstallUpdate()
+        {
+            if (!Updater.Install()) return false;
+            ExitApp();
+            return true;
+        }
+
+        // ---------------- bandeja ----------------
+
+        void CreateTray()
+        {
+            _tray = new Forms.NotifyIcon { Text = "Vitals", Visible = false };
+            RefreshTrayIcon();
+            _tray.MouseClick += (s, e) =>
+            {
+                if (e.Button != Forms.MouseButtons.Left && e.Button != Forms.MouseButtons.Right) return;
+                ToggleFlyout();
+            };
+            _tray.Visible = true;
+        }
+
+        void ToggleFlyout()
+        {
+            if (_flyout.IsOpen) { _flyout.HideFlyout(); return; }
+            // o clique no ícone tira o foco do painel e ele fecha sozinho; não reabre logo em seguida
+            if ((DateTime.Now - _flyout.LastHidden).TotalMilliseconds < 400) return;
+            _flyout.ShowFlyout();
+        }
+
+        void RefreshTrayIcon()
+        {
+            if (_tray == null) return;
+            bool lightTaskbar = false;
+            try
+            {
+                using var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+                lightTaskbar = Convert.ToInt32(k?.GetValue("SystemUsesLightTheme") ?? 0) == 1;
+            }
+            catch { }
+            var old = _trayIcon;
+            _trayIcon = DrawGauge(Forms.SystemInformation.SmallIconSize.Width, lightTaskbar ? Color.FromArgb(28, 28, 28) : Color.White);
+            _tray.Icon = _trayIcon;
+            if (old != null) { Native.DestroyIcon(old.Handle); old.Dispose(); }
+        }
+
+        static Icon DrawGauge(int size, Color color)
+        {
+            if (size < 16) size = 16;
+            using var bmp = new Bitmap(size, size);
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                g.Clear(Color.Transparent);
+                float s = size;
+                float pen = Math.Max(1.4f, s * 0.105f);
+                float m = s * 0.07f + pen / 2;
+                var rect = new RectangleF(m, m, s - 2 * m, s - 2 * m);
+                using (var p = new Pen(color, pen) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                    g.DrawArc(p, rect, 135, 270);
+                float cx = s / 2, cy = s / 2;
+                double ang = -50 * Math.PI / 180;
+                float len = (s / 2 - m) * 0.72f;
+                using (var p = new Pen(color, pen * 0.95f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                    g.DrawLine(p, cx, cy, cx + (float)(len * Math.Cos(ang)), cy + (float)(len * Math.Sin(ang)));
+                float r = pen * 0.95f;
+                using (var br = new SolidBrush(color))
+                    g.FillEllipse(br, cx - r, cy - r, 2 * r, 2 * r);
+            }
+            return Icon.FromHandle(bmp.GetHicon());
+        }
+
+        // ---------------- instância única / mensagens ----------------
+
+        void CreateMessageWindow()
+        {
+            var p = new HwndSourceParameters(MsgWindowTitle) { Width = 0, Height = 0, WindowStyle = 0 };
+            _msgWindow = new HwndSource(p);
+            _msgWindow.AddHook(WndProc);
+            // deixa o Vitals "normal" (sem administrador) avisar o Vitals administrador
+            Native.ChangeWindowMessageFilterEx(_msgWindow.Handle, WM_VITALS_SHOW, Native.MSGFLT_ALLOW, IntPtr.Zero);
+        }
+
+        IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            if ((uint)msg == WM_VITALS_SHOW)
+            {
+                handled = true;
+                if (!_flyout.IsOpen) _flyout.ShowFlyout();
+                else _flyout.Activate();
+            }
+            return IntPtr.Zero;
+        }
+
+        static void SignalWhenReady()
+        {
+            for (int i = 0; i < 60; i++)
+            {
+                var h = Native.FindWindow(null, MsgWindowTitle);
+                if (h != IntPtr.Zero)
+                {
+                    Thread.Sleep(300);
+                    Native.PostMessage(h, WM_VITALS_SHOW, IntPtr.Zero, IntPtr.Zero);
+                    return;
+                }
+                Thread.Sleep(250);
+            }
+        }
+
+        static bool RunScheduledTask()
+        {
+            try
+            {
+                var psi = new ProcessStartInfo("schtasks.exe", "/run /tn \"" + TaskName + "\"")
+                {
+                    CreateNoWindow = true,
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                };
+                using var p = Process.Start(psi);
+                if (!p.WaitForExit(8000)) return false;
+                return p.ExitCode == 0;
+            }
+            catch { return false; }
+        }
+
+        static bool IsElevated()
+        {
+            try
+            {
+                using var id = WindowsIdentity.GetCurrent();
+                return new WindowsPrincipal(id).IsInRole(WindowsBuiltInRole.Administrator);
+            }
+            catch { return false; }
+        }
+
+        public void ExitApp()
+        {
+            _exiting = true;
+            try { _tray.Visible = false; _tray.Dispose(); } catch { }
+            try { _hw?.Dispose(); } catch { }
+            try { _msgWindow?.Dispose(); } catch { }
+            Shutdown();
+        }
+
+        protected override void OnExit(ExitEventArgs e)
+        {
+            try { if (_tray != null) { _tray.Visible = false; _tray.Dispose(); } } catch { }
+            base.OnExit(e);
+        }
+    }
+
+    // Marca o ícone do Vitals como "sempre visível" na barra do Windows 11 (só na primeira vez).
+    internal static class TrayPromoter
+    {
+        public static bool TryPromoteOnce()
+        {
+            try
+            {
+                var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Vitals");
+                var flag = Path.Combine(dir, "tray-promoted");
+                if (File.Exists(flag)) return true;
+                var exe = Environment.ProcessPath ?? "";
+                using var root = Registry.CurrentUser.OpenSubKey(@"Control Panel\NotifyIconSettings");
+                if (root == null) return false;
+                foreach (var name in root.GetSubKeyNames())
+                {
+                    using var k = root.OpenSubKey(name, true);
+                    var path = k?.GetValue("ExecutablePath") as string;
+                    if (path == null) continue;
+                    if (!string.Equals(ExpandKnownFolder(path), exe, StringComparison.OrdinalIgnoreCase)) continue;
+                    k.SetValue("IsPromoted", 1, RegistryValueKind.DWord);
+                    Directory.CreateDirectory(dir);
+                    File.WriteAllText(flag, DateTime.Now.ToString("o"));
+                    return true;
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        // O Windows guarda o caminho como "{6D809377-6AF0-444B-8957-A3773F02200E}\Vitals\Vitals.exe"
+        static string ExpandKnownFolder(string p)
+        {
+            var map = new (string guid, Environment.SpecialFolder folder)[]
+            {
+                ("{6D809377-6AF0-444B-8957-A3773F02200E}", Environment.SpecialFolder.ProgramFiles),
+                ("{7C5A40EF-A0FB-4BFC-874A-C0F2E0B9FA8E}", Environment.SpecialFolder.ProgramFilesX86),
+                ("{F38BF404-1D43-42F2-9305-67DE0B28FC23}", Environment.SpecialFolder.Windows),
+            };
+            foreach (var (guid, folder) in map)
+                if (p.StartsWith(guid, StringComparison.OrdinalIgnoreCase))
+                    return Environment.GetFolderPath(folder) + p.Substring(guid.Length);
+            return p;
+        }
+    }
+}

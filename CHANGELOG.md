@@ -1,0 +1,23 @@
+# Notas de atualização do Vitals
+
+## 1.1.0
+- Novo: engrenagem ao lado do lápis, com as configurações do Vitals.
+- Novo: o Vitals procura atualizações sozinho. Quando sai uma versão nova, ele baixa em segundo plano e avisa no canto da tela. É só clicar para atualizar.
+- Novo: botão "Procurar atualizações" e opção "Atualizar sozinho" nas configurações.
+- Novo: notas de atualização dentro do aplicativo, com o histórico de todas as versões.
+- Ícone do lápis menor, do tamanho do ícone do "Desempenho".
+- O Vitals agora tem código aberto no GitHub.
+
+## 1.0.2
+- Animação de abrir e fechar no estilo do Windows 11: o painel sobe de dentro da barra de tarefas e desce ao fechar.
+- Novo: lápis no canto superior direito para mudar a ordem dos cards, arrastando ou com as setas. A ordem fica salva.
+
+## 1.0.1
+- Novo card "Placa-mãe", com o modelo da placa, as temperaturas do chipset, do sistema e do VRM e a velocidade dos fans.
+- O painel ganha barra de rolagem quando não cabe na tela.
+
+## 1.0.0
+- Primeira versão: ícone de medidor na bandeja do Windows que abre um painel no estilo do Windows 11.
+- Cards de Processador, Memória RAM, Placa de vídeo, SSD NVMe e Disco Rígido, com o modelo de cada peça.
+- Uso, temperatura, fans, clock, memória usada e espaço em disco, atualizados a cada segundo.
+- Abre junto com o Windows, como administrador, sem pedir permissão toda vez.
