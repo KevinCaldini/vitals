@@ -13,7 +13,7 @@ O Vitals fica como um ícone de medidor ao lado do relógio. Clicando nele, abre
 | Placa-mãe | modelo, temperaturas do chipset, do sistema e do VRM, velocidade dos fans |
 | Memória RAM | quanto está em uso, livre, velocidade e módulos |
 | Placa de vídeo | uso, temperatura, fan e memória de vídeo |
-| SSD / NVMe / Disco Rígido | espaço usado, temperatura, atividade e unidades (C:, D:...) |
+| SSD / NVMe / Disco Rígido | espaço usado, temperatura, atividade e unidades (C:, D:...). A setinha mostra o que está ocupando espaço |
 | Bateria (só notebook) | carga, saúde da bateria, capacidade e ciclos |
 
 Os números se atualizam a cada segundo enquanto o painel está aberto.

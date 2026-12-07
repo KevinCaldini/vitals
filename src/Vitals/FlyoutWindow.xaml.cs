@@ -92,6 +92,7 @@ namespace Vitals
                 Hide();
                 _closing = false;
                 VM.Page = "main";
+                _spaceCts?.Cancel();
                 Root.BeginAnimation(OpacityProperty, null);
                 Slide.BeginAnimation(TranslateTransform.YProperty, null);
                 VisibilityToggled?.Invoke();
@@ -370,6 +371,126 @@ namespace Vitals
             Settings.Current.GpuTempLimit = null;
             Settings.Current.Save();
             RefreshLimits();
+        }
+
+        // ---------------- o que está ocupando espaço ----------------
+
+        System.Threading.CancellationTokenSource _spaceCts;
+
+        void OnExploreDisk(object sender, RoutedEventArgs e)
+        {
+            if ((sender as FrameworkElement)?.DataContext is ItemVM it && it.Drives != null && it.Drives.Count > 0)
+                OpenSpacePage(it.Drives, it.Title);
+        }
+
+        async void OpenSpacePage(System.Collections.Generic.List<char> drives, string title)
+        {
+            if (VM.EditMode) EndEdit();
+            _spaceCts?.Cancel();
+            var cts = _spaceCts = new System.Threading.CancellationTokenSource();
+            VM.SpaceTitle = "Espaço no " + string.Join(" ", drives.Select(d => d + ":"));
+            VM.Page = "space";
+            SpaceList.Children.Clear();
+
+            // resumo do disco
+            long total = 0, free = 0;
+            foreach (var d in drives)
+                try { var di = new System.IO.DriveInfo(d.ToString()); if (di.IsReady) { total += di.TotalSize; free += di.TotalFreeSpace; } } catch { }
+            long used = total - free;
+            var head = new StackPanel { Margin = new Thickness(6, 2, 6, 12) };
+            head.Children.Add(new TextBlock { Text = $"{title}: {Bytes(used)} usados de {Bytes(total)}", FontSize = 13, FontWeight = FontWeights.SemiBold });
+            head.Children.Add(new ProgressBar { Style = (Style)FindResource("Bar"), Value = total > 0 ? used * 100.0 / total : 0, Margin = new Thickness(0, 8, 0, 0) });
+            head.Children.Add(new TextBlock { Text = $"{Bytes(free)} livres", Foreground = Gray(0xA8), FontSize = 11.5, Margin = new Thickness(0, 6, 0, 0) });
+            SpaceList.Children.Add(head);
+            var status = new TextBlock { Text = "Procurando as pastas...", Foreground = Gray(0xA8), FontSize = 11.5, Margin = new Thickness(6, 0, 6, 8) };
+            SpaceList.Children.Add(status);
+            var rows = new StackPanel();
+            SpaceList.Children.Add(rows);
+            SpaceList.Children.Add(new TextBlock { Text = "Clique numa linha para abrir a pasta. A medição pode levar alguns segundos em discos cheios.", TextWrapping = TextWrapping.Wrap, Foreground = Gray(0x8C), FontSize = 11, Margin = new Thickness(6, 6, 6, 0) });
+            SpaceScroll.ScrollToTop();
+
+            System.Collections.Generic.List<SpaceCategory> cats = null;
+            try
+            {
+                cats = await System.Threading.Tasks.Task.Run(() => DiskSpace.Plan(drives));
+                if (cts.IsCancellationRequested) return;
+                RenderSpace(rows, cats, used, false);
+                await System.Threading.Tasks.Task.Run(() => DiskSpace.Measure(cats, msg => Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (cts.IsCancellationRequested) return;
+                    status.Text = msg;
+                    RenderSpace(rows, cats, used, false);
+                })), cts.Token));
+                if (cts.IsCancellationRequested) return;
+                status.Text = "Pronto. Do maior para o menor:";
+                RenderSpace(rows, cats, used, true);
+            }
+            catch (Exception ex)
+            {
+                Log.Write("espaço: " + ex.Message);
+                status.Text = "Não consegui medir tudo agora.";
+            }
+        }
+
+        void RenderSpace(StackPanel rows, System.Collections.Generic.List<SpaceCategory> cats, long used, bool final)
+        {
+            rows.Children.Clear();
+            var done = cats.Where(c => c.Done && c.Bytes > 0).ToList();
+            long known = done.Sum(c => c.Bytes);
+            var shown = done.Where(c => !c.Name.StartsWith("Pasta ") || c.Bytes >= 512L * 1024 * 1024).OrderByDescending(c => c.Bytes).ToList();
+            long hiddenSmall = done.Except(shown).Sum(c => c.Bytes);
+            foreach (var c in shown) rows.Children.Add(SpaceRow(c.Name, c.Hint, c.Bytes, used, c.OpenPath));
+            if (final)
+            {
+                long other = Math.Max(0, used - known) + hiddenSmall;
+                if (other > 256L * 1024 * 1024)
+                    rows.Children.Add(SpaceRow("Outros", "Pontos de restauração, arquivos do sistema e pastas pequenas", other, used, null));
+            }
+            foreach (var c in cats.Where(c => !c.Done))
+                rows.Children.Add(SpaceRow(c.Name, "medindo...", -1, used, null));
+        }
+
+        UIElement SpaceRow(string name, string hint, long bytes, long used, string open)
+        {
+            var g = new Grid();
+            g.ColumnDefinitions.Add(new ColumnDefinition());
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var sp = new StackPanel { Margin = new Thickness(0, 0, 12, 0) };
+            sp.Children.Add(new TextBlock { Text = name, FontSize = 13, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
+            sp.Children.Add(new TextBlock { Text = hint, FontSize = 11, Foreground = Gray(0x9C), TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 2, 0, 0) });
+            g.Children.Add(sp);
+            var size = new TextBlock { Text = bytes < 0 ? "" : Bytes(bytes), FontSize = 13, VerticalAlignment = VerticalAlignment.Top };
+            Grid.SetColumn(size, 1);
+            g.Children.Add(size);
+            var outer = new StackPanel();
+            outer.Children.Add(g);
+            if (bytes >= 0 && used > 0)
+                outer.Children.Add(new ProgressBar { Style = (Style)FindResource("Bar"), Height = 3, Value = Math.Min(100, bytes * 100.0 / used), Margin = new Thickness(0, 7, 0, 0) });
+            var card = Card(outer, null);
+            card.Padding = new Thickness(14, 9, 14, 10);
+            card.Opacity = bytes < 0 ? 0.55 : 1;
+            if (open != null)
+            {
+                card.Cursor = Cursors.Hand;
+                card.MouseEnter += (s, e) => card.Background = new SolidColorBrush(Color.FromRgb(0x3A, 0x3A, 0x3A));
+                card.MouseLeave += (s, e) => card.Background = new SolidColorBrush(Color.FromRgb(0x32, 0x32, 0x32));
+                card.MouseLeftButtonUp += (s, e) =>
+                {
+                    HideFlyout();
+                    try { Process.Start(new ProcessStartInfo("explorer.exe", "\"" + open + "\"") { UseShellExecute = true }); } catch { }
+                };
+            }
+            return card;
+        }
+
+        static string Bytes(double b)
+        {
+            var br = new System.Globalization.CultureInfo("pt-BR");
+            double gb = b / (1024.0 * 1024 * 1024);
+            if (gb >= 1000) return (gb / 1024).ToString("0.00", br) + " TB";
+            if (gb >= 10) return gb.ToString("0", br) + " GB";
+            if (gb >= 1) return gb.ToString("0.0", br) + " GB";
+            return (b / (1024.0 * 1024)).ToString("0", br) + " MB";
         }
 
         // ---------------- programas que abrem com o Windows ----------------

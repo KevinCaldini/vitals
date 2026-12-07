@@ -13,6 +13,7 @@ namespace Vitals
         public string BarValue;
         public double? BarPercent;
         public List<StatData> Stats = new List<StatData>();
+        public List<char> Drives;   // discos: letras das unidades (para "o que ocupa espaço")
     }
 
     public sealed class StatData

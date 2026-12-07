@@ -52,10 +52,14 @@ namespace Vitals
         public bool HasBar { get => _hasBar; set { Set(ref _hasBar, value); Raise(nameof(BarVisibility)); } }
         public Visibility BarVisibility => _hasBar ? Visibility.Visible : Visibility.Collapsed;
         public ObservableCollection<StatVM> Stats { get; } = new ObservableCollection<StatVM>();
+        List<char> _drives;
+        public List<char> Drives { get => _drives; set { _drives = value; Raise(nameof(ExploreVisibility)); } }
+        public Visibility ExploreVisibility => _drives != null && _drives.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
         public void Apply(ItemData d)
         {
             Icon = d.Icon; Title = d.Title; Model = d.Model;
+            if (d.Drives != null && (Drives == null || !d.Drives.SequenceEqual(Drives))) Drives = d.Drives;
             BarLabel = d.BarLabel; BarValue = d.BarValue;
             HasBar = d.BarPercent.HasValue;
             BarPercent = d.BarPercent ?? 0;
@@ -103,7 +107,7 @@ namespace Vitals
             set
             {
                 Set(ref _page, value);
-                foreach (var n in new[] { nameof(MainVisibility), nameof(SettingsVisibility), nameof(NotesVisibility), nameof(DiagVisibility), nameof(StartupVisibility), nameof(BackVisibility), nameof(GearVisibility), nameof(HeaderText) }) Raise(n);
+                foreach (var n in new[] { nameof(MainVisibility), nameof(SettingsVisibility), nameof(NotesVisibility), nameof(DiagVisibility), nameof(StartupVisibility), nameof(SpaceVisibility), nameof(BackVisibility), nameof(GearVisibility), nameof(HeaderText) }) Raise(n);
             }
         }
         static Visibility V(bool b) => b ? Visibility.Visible : Visibility.Collapsed;
@@ -112,10 +116,12 @@ namespace Vitals
         public Visibility NotesVisibility => V(_page == "notes");
         public Visibility DiagVisibility => V(_page == "diag");
         public Visibility StartupVisibility => V(_page == "startup");
+        public Visibility SpaceVisibility => V(_page == "space");
+        public string SpaceTitle { get; set; } = "Espaço no disco";
         public Visibility BackVisibility => V(_page != "main");
         public Visibility GearVisibility => V(_page == "main" && !_edit);
 
-        public string HeaderText => _page == "settings" ? "Configurações" : _page == "notes" ? "Notas de atualização" : _page == "diag" ? "Por que o PC está lento?" : _page == "startup" ? "Abrem com o Windows" : _edit ? "Organizar cards" : "Desempenho";
+        public string HeaderText => _page == "settings" ? "Configurações" : _page == "notes" ? "Notas de atualização" : _page == "diag" ? "Por que o PC está lento?" : _page == "startup" ? "Abrem com o Windows" : _page == "space" ? SpaceTitle : _edit ? "Organizar cards" : "Desempenho";
         public Geometry EditIcon => Icons.Get(_edit ? "check" : "pencil");
         public string EditTooltip => _edit ? "Concluir" : "Editar a posição dos cards";
 

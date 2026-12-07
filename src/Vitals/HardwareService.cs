@@ -308,6 +308,7 @@ namespace Vitals
                 var item = new ItemData
                 {
                     Key = "disk" + d.Number,
+                    Drives = new List<char>(d.Letters),
                     Icon = icon,
                     Title = title,
                     Model = d.Name,
