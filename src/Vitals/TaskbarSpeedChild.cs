@@ -1,7 +1,4 @@
 using System;
-using System.Drawing;
-using System.Drawing.Drawing2D;
-using System.Drawing.Text;
 using System.Runtime.InteropServices;
 using System.Threading;
 using Microsoft.Win32;
@@ -180,6 +177,8 @@ namespace Vitals
             Render(h, w, hh, scale);
         }
 
+        // Desenha com o mesmo motor de texto do Windows/WPF (suavização em tons de cinza,
+        // como o relógio da barra), e não com o GDI+, que deixava a letra fina e apagada.
         void Render(IntPtr h, int w, int hh, double scale)
         {
             bool light = false;
@@ -189,28 +188,42 @@ namespace Vitals
                 light = Convert.ToInt32(k?.GetValue("SystemUsesLightTheme") ?? 0) == 1;
             }
             catch { }
-            var color = light ? Color.FromArgb(255, 0x1A, 0x1A, 0x1A) : Color.FromArgb(255, 0xF2, 0xF2, 0xF2);
+            var brush = new System.Windows.Media.SolidColorBrush(light ? System.Windows.Media.Color.FromRgb(0x1A, 0x1A, 0x1A) : System.Windows.Media.Colors.White);
+            brush.Freeze();
             string up = "↑ " + NetSpeed.Format(_net.UpBps), down = "↓ " + NetSpeed.Format(_net.DownBps);
 
-            using var bmp = new Bitmap(w, hh, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-            using (var g = Graphics.FromImage(bmp))
+            _typeface ??= new System.Windows.Media.Typeface(new System.Windows.Media.FontFamily("Segoe UI Variable Text, Segoe UI"),
+                System.Windows.FontStyles.Normal, System.Windows.FontWeights.Normal, System.Windows.FontStretches.Normal);
+            var culture = System.Globalization.CultureInfo.CurrentUICulture;
+            var fu = new System.Windows.Media.FormattedText(up, culture, System.Windows.FlowDirection.LeftToRight, _typeface, 12, brush, scale);
+            var fd = new System.Windows.Media.FormattedText(down, culture, System.Windows.FlowDirection.LeftToRight, _typeface, 12, brush, scale);
+
+            double wDip = w / scale, hDip = hh / scale;
+            double lineH = 16;
+            double x = Math.Floor(wDip - Math.Max(fu.WidthIncludingTrailingWhitespace, fd.WidthIncludingTrailingWhitespace) - 1);
+            double top = Math.Round((hDip - 2 * lineH) / 2);
+
+            var dv = new System.Windows.Media.DrawingVisual();
+            System.Windows.Media.TextOptions.SetTextRenderingMode(dv, System.Windows.Media.TextRenderingMode.Grayscale);
+            System.Windows.Media.TextOptions.SetTextFormattingMode(dv, System.Windows.Media.TextFormattingMode.Display);
+            System.Windows.Media.TextOptions.SetTextHintingMode(dv, System.Windows.Media.TextHintingMode.Fixed);
+            using (var dc = dv.RenderOpen())
             {
-                g.Clear(Color.Transparent);
-                g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                using var font = MakeFont((float)(11.5 * scale));
-                using var brush = new SolidBrush(color);
-                var fmt = StringFormat.GenericTypographic;
-                float wu = g.MeasureString(up, font, 1000, fmt).Width, wd = g.MeasureString(down, font, 1000, fmt).Width;
-                float lineH = (float)(15 * scale);
-                float x = (float)Math.Floor(w - Math.Max(wu, wd) - 1);
-                float top = (hh - 2 * lineH) / 2f;
-                g.DrawString(up, font, brush, x, top, fmt);
-                g.DrawString(down, font, brush, x, top + lineH, fmt);
+                dc.DrawText(fu, new System.Windows.Point(x, top));
+                dc.DrawText(fd, new System.Windows.Point(x, top + lineH));
             }
+            var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap(w, hh, 96 * scale, 96 * scale, System.Windows.Media.PixelFormats.Pbgra32);
+            rtb.Render(dv);
+            int stride = w * 4;
+            var px = new byte[stride * hh];
+            rtb.CopyPixels(px, stride, 0);
 
             IntPtr screen = GetDC(IntPtr.Zero), mem = CreateCompatibleDC(screen);
-            IntPtr hbmp = bmp.GetHbitmap(Color.FromArgb(0)), old = SelectObject(mem, hbmp);
+            var bi = new BITMAPINFOHEADER { biSize = Marshal.SizeOf<BITMAPINFOHEADER>(), biWidth = w, biHeight = -hh, biPlanes = 1, biBitCount = 32 };
+            IntPtr hbmp = CreateDIBSection(mem, ref bi, 0, out IntPtr bits, IntPtr.Zero, 0);
+            if (hbmp == IntPtr.Zero) { DeleteDC(mem); ReleaseDC(IntPtr.Zero, screen); return; }
+            Marshal.Copy(px, 0, bits, px.Length);
+            IntPtr old = SelectObject(mem, hbmp);
             try
             {
                 var size = new SIZE { cx = w, cy = hh };
@@ -226,21 +239,15 @@ namespace Vitals
                 ReleaseDC(IntPtr.Zero, screen);
             }
         }
+        System.Windows.Media.Typeface _typeface;
 
-        static Font MakeFont(float px)
+        [StructLayout(LayoutKind.Sequential)]
+        struct BITMAPINFOHEADER
         {
-            foreach (var name in new[] { "Segoe UI Variable Text", "Segoe UI" })
-            {
-                try
-                {
-                    var f = new Font(name, px, FontStyle.Regular, GraphicsUnit.Pixel);
-                    if (f.Name == name) return f;
-                    f.Dispose();
-                }
-                catch { }
-            }
-            return new Font(SystemFonts.DefaultFont.FontFamily, px, GraphicsUnit.Pixel);
+            public int biSize, biWidth, biHeight; public short biPlanes, biBitCount;
+            public int biCompression, biSizeImage, biXPelsPerMeter, biYPelsPerMeter, biClrUsed, biClrImportant;
         }
+        [DllImport("gdi32.dll")] static extern IntPtr CreateDIBSection(IntPtr dc, ref BITMAPINFOHEADER bi, uint usage, out IntPtr bits, IntPtr section, uint offset);
 
         // ---------------- Win32 ----------------
         delegate IntPtr WndProc(IntPtr h, uint msg, IntPtr w, IntPtr l);
