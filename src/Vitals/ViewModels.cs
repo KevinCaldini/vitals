@@ -119,9 +119,15 @@ namespace Vitals
         public Geometry EditIcon => Icons.Get(_edit ? "check" : "pencil");
         public string EditTooltip => _edit ? "Concluir" : "Editar a posição dos cards";
 
+        string _netDown = "0 KB/s", _netUp = "0 KB/s";
+        public string NetDown { get => _netDown; set => Set(ref _netDown, value); }
+        public string NetUp { get => _netUp; set => Set(ref _netUp, value); }
+
         public void Apply(Snapshot s)
         {
             Loading = false;
+            NetDown = NetSpeed.Format(s.NetDown);
+            NetUp = NetSpeed.Format(s.NetUp);
             Notice = s.Notice;
             var data = Sort(s.Items);
             var keys = data.Select(i => i.Key).ToList();

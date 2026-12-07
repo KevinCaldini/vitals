@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
+using System.Linq;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
@@ -107,12 +108,59 @@ namespace Vitals
 
             double scale = Native.GetMonitorScale(center);
             int w = (int)Math.Round(Width * scale), h = (int)Math.Round(Height * scale);
+            if ((DateTime.Now - _trayReadAt).TotalSeconds > 4 && !_reading)
+            {
+                _reading = true;
+                _trayReadAt = DateTime.Now;
+                System.Threading.Tasks.Task.Run(() => { try { _trayLeft = FindTrayLeft(bar, br); } catch { } finally { _reading = false; } });
+            }
             int right = br.Right - (int)(240 * scale);
-            var tray = FindWindowEx(bar, IntPtr.Zero, "TrayNotifyWnd", null);
-            if (tray != IntPtr.Zero && GetWindowRect(tray, out var tr) && tr.Left > br.Left) right = tr.Left - (int)(6 * scale);
+            if (_trayLeft > br.Left + (br.Right - br.Left) / 2) right = _trayLeft - (int)(4 * scale);
+            else
+            {
+                var tray = FindWindowEx(bar, IntPtr.Zero, "TrayNotifyWnd", null);
+                if (tray != IntPtr.Zero && GetWindowRect(tray, out var tr) && tr.Left > br.Left) right = tr.Left - (int)(4 * scale);
+            }
             int x = right - w;
             int y = br.Top + (br.Bottom - br.Top - h) / 2;
             SetWindowPos(me, HWND_TOPMOST, x, y, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        }
+
+        DateTime _trayReadAt = DateTime.MinValue;
+        volatile bool _reading;
+        volatile int _trayLeft;
+
+        /// <summary>
+        /// Acha onde começam os ícones perto do relógio (a setinha "Mostrar ícones ocultos").
+        /// Pega os botões da barra de tarefas no lado direito e anda da direita para a esquerda
+        /// enquanto estiverem colados uns nos outros; o último desse grupo é a setinha.
+        /// </summary>
+        static int FindTrayLeft(IntPtr bar, RECT br)
+        {
+            var root = System.Windows.Automation.AutomationElement.FromHandle(bar);
+            var cond = new System.Windows.Automation.PropertyCondition(System.Windows.Automation.AutomationElement.ControlTypeProperty, System.Windows.Automation.ControlType.Button);
+            var rects = new System.Collections.Generic.List<System.Windows.Rect>();
+            foreach (System.Windows.Automation.AutomationElement el in root.FindAll(System.Windows.Automation.TreeScope.Descendants, cond))
+            {
+                try
+                {
+                    var r = el.Current.BoundingRectangle;
+                    if (r.IsEmpty || r.Width <= 0 || r.Width > (br.Right - br.Left) / 3.0) continue;
+                    if (r.Left < br.Left + (br.Right - br.Left) / 2) continue; // só a metade direita
+                    rects.Add(r);
+                }
+                catch { }
+            }
+            if (rects.Count == 0) return 0;
+            rects.Sort((a, b) => b.Left.CompareTo(a.Left));
+            double left = rects[0].Left;
+            double gap = (br.Bottom - br.Top) * 0.9; // um "buraco" maior que isso separa o grupo do relógio dos apps
+            foreach (var r in rects.Skip(1))
+            {
+                if (left - r.Right > gap) break;
+                left = Math.Min(left, r.Left);
+            }
+            return (int)left;
         }
 
         static void HideNow(IntPtr me) => SetWindowPos(me, IntPtr.Zero, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_HIDEWINDOW | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER);

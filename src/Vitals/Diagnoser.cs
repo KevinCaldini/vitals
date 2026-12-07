@@ -19,6 +19,7 @@ namespace Vitals
         public string Tip;        // o que fazer
         public string ActionLabel;
         public Action Action;
+        public string ConfirmLabel;   // se tiver, o botão pede um segundo clique antes de agir
         public double Score;      // para ordenar
     }
 
@@ -112,8 +113,10 @@ namespace Vitals
                     Score = ram + 10,
                     Title = $"A memória RAM está quase cheia ({Pct(ram)})",
                     Text = "Quando a RAM enche, o Windows passa a usar o disco no lugar dela, e o disco é muito mais lento. " +
-                           (topMem.Count > 0 ? "Quem mais ocupa: " + JoinPt(topMem.Select(a => $"{a.Friendly} ({Gb(a.MemGb)})").ToList()) + "." : ""),
-                    Tip = browser ? "Abas do navegador gastam muita memória. Feche as abas que você não está usando."
+                           (topMem.Count > 0 ? "Quem mais ocupa: " + JoinPt(topMem.Select(a => $"{a.Friendly} ({Gb(a.MemGb)})").ToList()) + "." : "") +
+                           (big != null && Known(big.Key) != null ? " " + Known(big.Key).Text : ""),
+                    Tip = big != null && Known(big.Key) != null ? Known(big.Key).Tip
+                        : browser ? "Abas do navegador gastam muita memória. Feche as abas que você não está usando."
                                   : "Feche os programas que você não está usando agora.",
                     ActionLabel = big != null && big.HasWindow && !IsBrowser(big.Key) && Known(big.Key) == null ? $"Fechar {Short(big.Friendly)}" : null,
                     Action = big != null && big.HasWindow && !IsBrowser(big.Key) && Known(big.Key) == null ? CloseApp(big) : null,
@@ -188,7 +191,10 @@ namespace Vitals
                     Level = Severity.Info, Score = 30,
                     Title = $"O PC está ligado há {Math.Floor(days):0} dias sem reiniciar",
                     Text = "Com o tempo, programas e o próprio Windows vão acumulando memória e coisas presas.",
-                    Tip = "Reinicie o PC quando puder. O \"Desligar\" do Windows nem sempre limpa tudo, o \"Reiniciar\" sim.",
+                    Tip = "Reinicie o PC. O \"Desligar\" normal não zera isso, porque a Inicialização Rápida do Windows guarda o sistema para ligar mais rápido. O \"Reiniciar\" zera de verdade. Salve seus arquivos antes.",
+                    ActionLabel = "Reiniciar o PC",
+                    ConfirmLabel = "Clique de novo para reiniciar agora",
+                    Action = () => Start("shutdown.exe", "/r /t 5 /c \"O Vitals vai reiniciar o PC em 5 segundos.\""),
                 });
 
             // ---------- Programas do Windows trabalhando (mesmo sem estourar) ----------
@@ -236,7 +242,7 @@ namespace Vitals
             var byName = new Dictionary<string, AppUsage>(StringComparer.OrdinalIgnoreCase);
             foreach (var p in b.Values)
             {
-                if (p.Pid == 0 || p.Pid == me || p.Name.Equals("Idle", StringComparison.OrdinalIgnoreCase)) continue;
+                if (p.Pid == 0 || p.Pid == me || p.Name.Equals("Idle", StringComparison.OrdinalIgnoreCase) || p.Name.Equals("Vitals", StringComparison.OrdinalIgnoreCase)) continue;
                 a.TryGetValue(p.Pid, out var old);
                 double cpu = old != null ? Math.Max(0, (p.Cpu - old.Cpu).TotalSeconds) / secs / cores * 100 : 0;
                 double io = old != null && p.Io >= old.Io ? (p.Io - old.Io) / secs / (1024.0 * 1024) : 0;
@@ -333,6 +339,11 @@ namespace Vitals
             ["OneDrive"] = new KnownApp { Name = "o OneDrive", Text = "O OneDrive está sincronizando arquivos com a nuvem.", Tip = "Espere terminar, ou pause a sincronização no ícone do OneDrive." },
             ["CompatTelRunner"] = new KnownApp { Name = "a telemetria do Windows", Text = "O Windows está coletando informações de compatibilidade.", Tip = "Passa sozinho em alguns minutos." },
             ["explorer"] = new KnownApp { Name = "o Explorador de Arquivos", Text = "O Explorador de Arquivos (que também desenha a barra de tarefas) está trabalhando, por exemplo copiando arquivos ou gerando miniaturas.", Tip = "Espere terminar. Se travar, reinicie o Explorador pelo Gerenciador de Tarefas." },
+            ["vmmem"] = new KnownApp { Name = "uma máquina virtual (WSL, Docker ou Android)", Text = "Esse \"vmmem\" é a máquina virtual do WSL, do Docker Desktop ou do Subsistema Android. Ela reserva um bloco grande de memória e nem sempre devolve quando você para de usar.", Tip = "Se não está usando, feche o Docker Desktop, ou abra o Terminal e rode \"wsl --shutdown\". A memória volta na hora." },
+            ["VmmemWSL"] = new KnownApp { Name = "o WSL (Linux dentro do Windows)", Text = "O WSL reserva um bloco grande de memória e nem sempre devolve quando você para de usar.", Tip = "Se não está usando, abra o Terminal e rode \"wsl --shutdown\". A memória volta na hora." },
+            ["ollama"] = new KnownApp { Name = "o Ollama (IA no seu PC)", Text = "O Ollama deixa o modelo de IA carregado na memória por um tempo depois do uso, para responder mais rápido.", Tip = "Se não está usando, feche o Ollama pelo ícone dele perto do relógio." },
+            ["ollama_llama_server"] = new KnownApp { Name = "o Ollama (IA no seu PC)", Text = "O Ollama deixa o modelo de IA carregado na memória por um tempo depois do uso, para responder mais rápido.", Tip = "Se não está usando, feche o Ollama pelo ícone dele perto do relógio." },
+            ["llama-server"] = new KnownApp { Name = "o Ollama (IA no seu PC)", Text = "O Ollama deixa o modelo de IA carregado na memória por um tempo depois do uso, para responder mais rápido.", Tip = "Se não está usando, feche o Ollama pelo ícone dele perto do relógio." },
             ["svchost"] = new KnownApp { Name = "serviços do Windows", Text = "Algum serviço interno do Windows está trabalhando.", Tip = "Normalmente passa sozinho. Se durar muito, reinicie o PC." },
             ["audiodg"] = new KnownApp { Name = "o áudio do Windows", Text = "O Windows está processando o som, às vezes por efeitos de áudio.", Tip = "Se durar muito, desative os efeitos de som do dispositivo." },
         };

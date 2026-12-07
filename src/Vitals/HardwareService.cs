@@ -343,14 +343,10 @@ namespace Vitals
             // ---------- Internet ----------
             try
             {
+                // mostrado no topo do painel, ao lado do lápis (o que está chegando e saindo agora)
                 _net.Sample();
-                if (_net.AdapterName != null)
-                {
-                    var net = new ItemData { Key = "net", Icon = "net", Title = "Internet", Model = _net.AdapterName };
-                    net.Stats.Add(new StatData("Download", NetSpeed.Format(_net.DownBps)));
-                    net.Stats.Add(new StatData("Upload", NetSpeed.Format(_net.UpBps)));
-                    snap.Items.Add(net);
-                }
+                snap.NetDown = _net.DownBps;
+                snap.NetUp = _net.UpBps;
             }
             catch { }
 

@@ -491,7 +491,7 @@ namespace Vitals
                 DiagList.Children.Clear();
                 DiagList.Children.Add(DiagHeader(d));
                 foreach (var f in d.Findings)
-                    DiagList.Children.Add(DiagCard(f.Level, f.Title, f.Text, f.Tip, f.ActionLabel, f.Action, false));
+                    DiagList.Children.Add(DiagCard(f.Level, f.Title, f.Text, f.Tip, f.ActionLabel, f.Action, false, f.ConfirmLabel));
             }
             catch (Exception ex)
             {
@@ -521,50 +521,63 @@ namespace Vitals
             return sp;
         }
 
-        UIElement DiagCard(Severity lvl, string title, string text, string tip, string actionLabel, Action action, bool loading)
+        UIElement DiagCard(Severity lvl, string title, string text, string tip, string actionLabel, Action action, bool loading, string confirmLabel = null)
         {
-            var card = new Border
-            {
-                CornerRadius = new CornerRadius(6), Background = new SolidColorBrush(Color.FromRgb(0x32, 0x32, 0x32)),
-                BorderBrush = new SolidColorBrush(Color.FromRgb(0x38, 0x38, 0x38)), BorderThickness = new Thickness(1),
-                Padding = new Thickness(14, 11, 14, 12), Margin = new Thickness(0, 0, 0, 6),
-            };
-            var grid = new Grid();
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition());
-            var bar = new Border { CornerRadius = new CornerRadius(1.5), Background = SevBrush(lvl), Margin = new Thickness(0, 2, 0, 2) };
-            grid.Children.Add(bar);
-            var sp = new StackPanel { Margin = new Thickness(12, 0, 0, 0) };
-            Grid.SetColumn(sp, 1);
-            sp.Children.Add(new TextBlock { Text = title, FontSize = 13, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+            // layout: [ponto colorido] título
+            //                          explicação
+            //                          ┌ O que fazer ─────────┐
+            //                          │ dica                 │
+            //                          └──────────────────────┘
+            //                          [botão]
+            const double indent = 20;
+            var sp = new StackPanel();
+
+            var head = new Grid();
+            head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(indent) });
+            head.ColumnDefinitions.Add(new ColumnDefinition());
+            head.Children.Add(new Ellipse { Width = 9, Height = 9, Fill = SevBrush(lvl), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 5, 0, 0) });
+            var t = new TextBlock { Text = title, FontSize = 13, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
+            Grid.SetColumn(t, 1);
+            head.Children.Add(t);
+            sp.Children.Add(head);
+
+            var body = new StackPanel { Margin = new Thickness(indent, 0, 0, 0) };
             if (!string.IsNullOrEmpty(text))
-                sp.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Color.FromRgb(0xC8, 0xC8, 0xC8)), FontSize = 12, Margin = new Thickness(0, 4, 0, 0) });
+                body.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Foreground = Gray(0xBE), FontSize = 12, LineHeight = 17, Margin = new Thickness(0, 5, 0, 0) });
             if (!string.IsNullOrEmpty(tip))
             {
-                var tipRow = new Grid { Margin = new Thickness(0, 6, 0, 0) };
-                tipRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                tipRow.ColumnDefinitions.Add(new ColumnDefinition());
-                tipRow.Children.Add(new TextBlock { Text = "O que fazer:", FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Accent, Margin = new Thickness(0, 0, 6, 0) });
-                var t = new TextBlock { Text = tip, TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = new SolidColorBrush(Color.FromRgb(0xE6, 0xE6, 0xE6)) };
-                Grid.SetColumn(t, 1);
-                tipRow.Children.Add(t);
-                sp.Children.Add(tipRow);
+                var box = new StackPanel();
+                box.Children.Add(new TextBlock { Text = "O que fazer", FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = Accent });
+                box.Children.Add(new TextBlock { Text = tip, TextWrapping = TextWrapping.Wrap, FontSize = 12, LineHeight = 17, Foreground = Gray(0xE6), Margin = new Thickness(0, 3, 0, 0) });
+                body.Children.Add(new Border { CornerRadius = new CornerRadius(4), Background = new SolidColorBrush(Color.FromRgb(0x2A, 0x2A, 0x2A)), Padding = new Thickness(10, 8, 10, 9), Margin = new Thickness(0, 10, 0, 0), Child = box });
             }
             if (actionLabel != null && action != null)
             {
-                var b = new Button { Content = actionLabel, Style = (Style)FindResource("Pill"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 10, 0, 0) };
-                b.Click += (s, e) => { action(); b.IsEnabled = false; b.Content = "Pronto"; };
-                sp.Children.Add(b);
+                var b = new Button { Content = actionLabel, Style = (Style)FindResource(confirmLabel != null ? "Pill" : "AccentPill"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 10, 0, 0) };
+                bool armed = false;
+                b.Click += (s, e) =>
+                {
+                    if (confirmLabel != null && !armed)
+                    {
+                        armed = true;
+                        b.Content = confirmLabel;
+                        b.Style = (Style)FindResource("AccentPill");
+                        return;
+                    }
+                    action();
+                    b.IsEnabled = false;
+                    b.Content = "Pronto";
+                };
+                body.Children.Add(b);
             }
             if (loading)
             {
-                var pb = new ProgressBar { Style = (Style)FindResource("Bar"), IsIndeterminate = false, Margin = new Thickness(0, 10, 0, 0), Value = 0 };
+                var pb = new ProgressBar { Style = (Style)FindResource("Bar"), Margin = new Thickness(0, 10, 0, 0), Value = 0 };
                 pb.BeginAnimation(System.Windows.Controls.Primitives.RangeBase.ValueProperty, new DoubleAnimation(0, 100, TimeSpan.FromMilliseconds(2400)) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } });
-                sp.Children.Add(pb);
+                body.Children.Add(pb);
             }
-            grid.Children.Add(sp);
-            card.Child = grid;
-            return card;
+            sp.Children.Add(body);
+            return Card(sp, null);
         }
 
         void OnTaskManager(object sender, RoutedEventArgs e)
