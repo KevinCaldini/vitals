@@ -16,8 +16,7 @@ namespace Vitals
     {
         public DateTime LastHidden { get; private set; } = DateTime.MinValue;
         public event Action VisibilityToggled;
-        const double ShadowMargin = 16; // DIPs (Root Margin)
-        const double Gap = 12;          // distância da barra de tarefas, como no Windows 11
+                const double Gap = 12;          // distância da barra de tarefas, como no Windows 11
 
         public FlyoutWindow(FlyoutVM vm)
         {
@@ -30,8 +29,14 @@ namespace Vitals
                 var h = new WindowInteropHelper(this).Handle;
                 int ex = GetWindowLong(h, GWL_EXSTYLE);
                 SetWindowLong(h, GWL_EXSTYLE, ex | WS_EX_TOOLWINDOW);
+                ApplyBackdrop(h);
             };
-            SizeChanged += (s, e) => { if (IsVisible) Reposition(); };
+            SizeChanged += (s, e) =>
+            {
+                if (VM.Page == "main" && SizeToContent == SizeToContent.Height) _mainHeight = ActualHeight;
+                if (IsVisible) Reposition();
+            };
+            vm.PropertyChanged += (s, e) => { if (e.PropertyName == nameof(FlyoutVM.Page)) MatchMainHeight(); };
             Cards.PreviewMouseLeftButtonDown += Cards_PreviewMouseLeftButtonDown;
             Cards.PreviewMouseMove += Cards_PreviewMouseMove;
             Cards.PreviewMouseLeftButtonUp += Cards_PreviewMouseLeftButtonUp;
@@ -40,6 +45,17 @@ namespace Vitals
 
         Native.POINT _anchor;
 
+        // ---------------- abrir / fechar ----------------
+        // A janela inteira desliza (o fundo acrílico vai junto), começando por baixo
+        // da barra de tarefas, como o painel de configurações rápidas do Windows 11.
+
+        int _tx, _ty;          // posição final (pixels)
+        int _slideFrom;        // deslocamento inicial em pixels (positivo = vem de baixo)
+        double _animMs;
+        bool _animOpening;
+        Stopwatch _anim;
+        int _offset;           // deslocamento atual em relação à posição final
+
         public void ShowFlyout()
         {
             Native.GetCursorPos(out _anchor);
@@ -47,30 +63,25 @@ namespace Vitals
             {
                 var scr = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(_anchor.X, _anchor.Y));
                 double sc = Native.GetMonitorScale(_anchor);
-                MaxHeight = scr.WorkingArea.Height / sc - 2 * Gap + 2 * ShadowMargin;
+                MaxHeight = scr.WorkingArea.Height / sc - 2 * Gap;
             }
             catch { }
             _closing = false;
-            Root.BeginAnimation(OpacityProperty, null);
-            Slide.BeginAnimation(TranslateTransform.YProperty, null);
-            Root.Opacity = 0;
+            StopAnim();
             if (!IsVisible)
             {
                 Left = -32000; Top = -32000;
                 Show();
             }
             UpdateLayout();
-            Reposition();
             Activate();
             var h = new WindowInteropHelper(this).Handle;
             Native.SetForegroundWindow(h);
             Focus();
 
-            // Igual aos painéis do Windows 11: sobe "de dentro" da barra de tarefas,
-            // rápido no começo e freando no fim, com um fade bem curto.
-            double from = Math.Min(Math.Max(Root.ActualHeight * 0.35, 80), 220);
-            Slide.BeginAnimation(TranslateTransform.YProperty, Spline(from, 0, 300, 0.1, 0.9, 0.2, 1.0));
-            Root.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(110)));
+            double scale = Native.GetMonitorScale(_anchor);
+            int px = (int)Math.Round(Math.Min(Math.Max(ActualHeight * 0.35, 80), 220) * scale);
+            StartAnim(true, px, 260);
             VisibilityToggled?.Invoke();
         }
 
@@ -84,29 +95,154 @@ namespace Vitals
             _closing = true;
             LastHidden = DateTime.Now;
             EndEdit();
-            double to = Math.Min(Math.Max(Root.ActualHeight * 0.25, 60), 160);
-            var slide = Spline(Slide.Y, to, 160, 0.7, 0.0, 1.0, 0.5);
-            slide.Completed += (s, e) =>
+            double scale = Native.GetMonitorScale(_anchor);
+            int px = (int)Math.Round(Math.Min(Math.Max(ActualHeight * 0.3, 70), 180) * scale);
+            StartAnim(false, px, 150);
+        }
+
+        void StartAnim(bool opening, int px, double ms)
+        {
+            _animOpening = opening;
+            _slideFrom = TaskbarOnTop() ? -px : px;
+            _animMs = ms;
+            _anim = Stopwatch.StartNew();
+            if (opening) _offset = _slideFrom;
+            ComputeTarget();
+            ApplyPos(true);
+            CompositionTarget.Rendering -= OnAnimFrame;
+            CompositionTarget.Rendering += OnAnimFrame;
+        }
+
+        void StopAnim()
+        {
+            CompositionTarget.Rendering -= OnAnimFrame;
+            _anim = null;
+            _offset = 0;
+        }
+
+        void OnAnimFrame(object sender, EventArgs e)
+        {
+            if (_anim == null) return;
+            double t = Math.Min(1, _anim.Elapsed.TotalMilliseconds / _animMs);
+            if (_animOpening)
             {
-                if (!_closing) return; // reaberto no meio da animação
+                double k = 1 - Math.Pow(1 - t, 4);              // rápido no começo, freando no fim
+                _offset = (int)Math.Round(_slideFrom * (1 - k));
+            }
+            else
+            {
+                double k = t * t * t;                           // acelera para dentro da barra
+                _offset = (int)Math.Round(_slideFrom * k);
+            }
+            ApplyPos(t < 1);
+            if (t < 1) return;
+
+            StopAnim();
+            if (_animOpening)
+            {
+                ApplyPos(false); // por cima de tudo de novo
+            }
+            else if (_closing)
+            {
                 Hide();
                 _closing = false;
                 VM.Page = "main";
                 _spaceCts?.Cancel();
-                Root.BeginAnimation(OpacityProperty, null);
-                Slide.BeginAnimation(TranslateTransform.YProperty, null);
                 VisibilityToggled?.Invoke();
-            };
-            Slide.BeginAnimation(TranslateTransform.YProperty, slide);
-            Root.BeginAnimation(OpacityProperty, new DoubleAnimation(Root.Opacity, 0, TimeSpan.FromMilliseconds(160)) { BeginTime = TimeSpan.FromMilliseconds(20) });
+            }
         }
 
-        static DoubleAnimationUsingKeyFrames Spline(double from, double to, int ms, double x1, double y1, double x2, double y2)
+        bool TaskbarOnTop()
         {
-            var a = new DoubleAnimationUsingKeyFrames();
-            a.KeyFrames.Add(new DiscreteDoubleKeyFrame(from, KeyTime.FromTimeSpan(TimeSpan.Zero)));
-            a.KeyFrames.Add(new SplineDoubleKeyFrame(to, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(ms)), new KeySpline(x1, y1, x2, y2)));
-            return a;
+            try
+            {
+                var screen = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(_anchor.X, _anchor.Y));
+                return screen.WorkingArea.Top > screen.Bounds.Top;
+            }
+            catch { return false; }
+        }
+
+        void ComputeTarget()
+        {
+            var screen = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(_anchor.X, _anchor.Y));
+            var wa = screen.WorkingArea;
+            var b = screen.Bounds;
+            double scale = Native.GetMonitorScale(_anchor);
+            int w = (int)Math.Round(ActualWidth * scale);
+            int hgt = (int)Math.Round(ActualHeight * scale);
+            int gap = (int)Math.Round(Gap * scale);
+
+            int x = wa.Right - gap - w;
+            int y;
+            if (wa.Top > b.Top) y = wa.Top + gap;           // barra em cima
+            else y = wa.Bottom - gap - hgt;                 // barra embaixo (padrão)
+            if (wa.Left > b.Left && _anchor.X < wa.Left) x = wa.Left + gap; // barra na esquerda
+            if (y < wa.Top) y = wa.Top;
+            _tx = x; _ty = y;
+        }
+
+        // Durante a animação a janela fica logo abaixo da barra de tarefas,
+        // assim ela "sai de dentro" da barra em vez de passar por cima dela.
+        void ApplyPos(bool underTaskbar)
+        {
+            var h = new WindowInteropHelper(this).Handle;
+            IntPtr after = Native.HWND_TOPMOST;
+            if (underTaskbar)
+            {
+                var tray = Native.FindWindow("Shell_TrayWnd", null);
+                if (tray != IntPtr.Zero) after = tray;
+            }
+            Native.SetWindowPos(h, after, _tx, _ty + _offset, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
+        }
+
+        // ---------------- fundo acrílico (igual ao painel do Windows 11) ----------------
+
+        void ApplyBackdrop(IntPtr h)
+        {
+            bool ok = false;
+            try
+            {
+                int dark = 1;
+                DwmSetWindowAttribute(h, DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int));
+                int round = DWMWCP_ROUND;
+                DwmSetWindowAttribute(h, DWMWA_WINDOW_CORNER_PREFERENCE, ref round, sizeof(int));
+                if (Environment.OSVersion.Version.Build >= 22621)
+                {
+                    var src = HwndSource.FromHwnd(h);
+                    if (src?.CompositionTarget != null) src.CompositionTarget.BackgroundColor = Colors.Transparent;
+                    var m = new MARGINS { Left = -1, Right = -1, Top = -1, Bottom = -1 };
+                    DwmExtendFrameIntoClientArea(h, ref m);
+                    int type = DWMSBT_TRANSIENTWINDOW;
+                    ok = DwmSetWindowAttribute(h, DWMWA_SYSTEMBACKDROP_TYPE, ref type, sizeof(int)) == 0;
+                }
+            }
+            catch (Exception ex) { Log.Write("backdrop: " + ex.Message); }
+            if (!ok) Surface.Background = new SolidColorBrush(Color.FromRgb(0x2B, 0x2B, 0x2B));
+        }
+
+        const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20, DWMWA_WINDOW_CORNER_PREFERENCE = 33, DWMWA_SYSTEMBACKDROP_TYPE = 38;
+        const int DWMWCP_ROUND = 2, DWMSBT_TRANSIENTWINDOW = 3;
+        [StructLayout(LayoutKind.Sequential)] struct MARGINS { public int Left, Right, Top, Bottom; }
+        [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+        [DllImport("dwmapi.dll")] static extern int DwmExtendFrameIntoClientArea(IntPtr hwnd, ref MARGINS m);
+
+        // ---------------- mesma altura em todas as telas ----------------
+        // As outras telas (configurações, etc.) ficam com a altura da tela de desempenho
+        // e o resto rola.
+
+        double _mainHeight;
+
+        void MatchMainHeight()
+        {
+            if (VM.Page == "main")
+            {
+                if (SizeToContent != SizeToContent.Height) SizeToContent = SizeToContent.Height;
+            }
+            else if (_mainHeight > 0)
+            {
+                SizeToContent = SizeToContent.Manual;
+                Height = Math.Min(_mainHeight, MaxHeight);
+            }
         }
 
         // ---------------- modo de edição (lápis) ----------------
@@ -201,24 +337,8 @@ namespace Vitals
 
         void Reposition()
         {
-            var screen = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(_anchor.X, _anchor.Y));
-            var wa = screen.WorkingArea;
-            var b = screen.Bounds;
-            double scale = Native.GetMonitorScale(_anchor);
-            int w = (int)Math.Round(ActualWidth * scale);
-            int hgt = (int)Math.Round(ActualHeight * scale);
-            int margin = (int)Math.Round(ShadowMargin * scale);
-            int gap = (int)Math.Round(Gap * scale);
-
-            int x = wa.Right - gap - w + margin;
-            int y;
-            if (wa.Top > b.Top) y = wa.Top + gap - margin;          // barra em cima
-            else y = wa.Bottom - gap - hgt + margin;                   // barra embaixo (padrão)
-            if (wa.Left > b.Left && _anchor.X < wa.Left) x = wa.Left + gap - margin; // barra na esquerda
-            if (y < wa.Top - margin) y = wa.Top - margin;
-
-            var h = new WindowInteropHelper(this).Handle;
-            Native.SetWindowPos(h, Native.HWND_TOPMOST, x, y, 0, 0, Native.SWP_NOSIZE);
+            ComputeTarget();
+            ApplyPos(_anim != null);
         }
 
         // ---------------- configurações (engrenagem) ----------------
@@ -296,7 +416,7 @@ namespace Vitals
             var cur = Updater.CurrentText;
             foreach (var n in ReleaseNotes.All())
             {
-                var card = new Border { CornerRadius = new CornerRadius(6), Background = new SolidColorBrush(Color.FromRgb(0x32, 0x32, 0x32)), BorderBrush = new SolidColorBrush(Color.FromRgb(0x38, 0x38, 0x38)), BorderThickness = new Thickness(1), Padding = new Thickness(14, 10, 14, 12), Margin = new Thickness(0, 0, 0, 6) };
+                var card = new Border { CornerRadius = new CornerRadius(6), Background = CardFill, BorderBrush = CardStroke, BorderThickness = new Thickness(1), Padding = new Thickness(14, 10, 14, 12), Margin = new Thickness(0, 0, 0, 6) };
                 var sp = new StackPanel();
                 var head = new StackPanel { Orientation = Orientation.Horizontal };
                 head.Children.Add(new TextBlock { Text = "Versão " + n.Version, FontSize = 13, FontWeight = FontWeights.SemiBold });
@@ -472,8 +592,8 @@ namespace Vitals
             if (open != null)
             {
                 card.Cursor = Cursors.Hand;
-                card.MouseEnter += (s, e) => card.Background = new SolidColorBrush(Color.FromRgb(0x3A, 0x3A, 0x3A));
-                card.MouseLeave += (s, e) => card.Background = new SolidColorBrush(Color.FromRgb(0x32, 0x32, 0x32));
+                card.MouseEnter += (s, e) => card.Background = CardHover;
+                card.MouseLeave += (s, e) => card.Background = CardFill;
                 card.MouseLeftButtonUp += (s, e) =>
                 {
                     HideFlyout();
@@ -580,14 +700,17 @@ namespace Vitals
             return Card(sp, Accent);
         }
 
+        static readonly Brush CardFill = new SolidColorBrush(Color.FromArgb(0x0F, 0xFF, 0xFF, 0xFF));
+        static readonly Brush CardStroke = new SolidColorBrush(Color.FromArgb(0x17, 0xFF, 0xFF, 0xFF));
+        static readonly Brush CardHover = new SolidColorBrush(Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF));
         static Brush Gray(byte v) => new SolidColorBrush(Color.FromRgb(v, v, v));
 
         static UIElement Section(string text) => new TextBlock { Text = text, FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Gray(0xA8), Margin = new Thickness(6, 4, 0, 8) };
 
         static Border Card(UIElement child, Brush border) => new Border
         {
-            CornerRadius = new CornerRadius(6), Background = new SolidColorBrush(Color.FromRgb(0x32, 0x32, 0x32)),
-            BorderBrush = border ?? new SolidColorBrush(Color.FromRgb(0x38, 0x38, 0x38)), BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(6), Background = CardFill,
+            BorderBrush = border ?? CardStroke, BorderThickness = new Thickness(1),
             Padding = new Thickness(14, 11, 14, 12), Margin = new Thickness(0, 0, 0, 6), Child = child,
         };
 
@@ -670,7 +793,7 @@ namespace Vitals
                 var box = new StackPanel();
                 box.Children.Add(new TextBlock { Text = "O que fazer", FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = Accent });
                 box.Children.Add(new TextBlock { Text = tip, TextWrapping = TextWrapping.Wrap, FontSize = 12, LineHeight = 17, Foreground = Gray(0xE6), Margin = new Thickness(0, 3, 0, 0) });
-                body.Children.Add(new Border { CornerRadius = new CornerRadius(4), Background = new SolidColorBrush(Color.FromRgb(0x2A, 0x2A, 0x2A)), Padding = new Thickness(10, 8, 10, 9), Margin = new Thickness(0, 10, 0, 0), Child = box });
+                body.Children.Add(new Border { CornerRadius = new CornerRadius(4), Background = new SolidColorBrush(Color.FromArgb(0x26, 0, 0, 0)), Padding = new Thickness(10, 8, 10, 9), Margin = new Thickness(0, 10, 0, 0), Child = box });
             }
             if (actionLabel != null && action != null)
             {

@@ -10,6 +10,8 @@
 - Novo: vigia da inicialização. Quando um programa se coloca para abrir junto com o Windows, o Vitals avisa no canto da tela e você bloqueia na hora.
 - Novo: setinha no canto dos cards de SSD e HD que mostra o que está ocupando espaço: jogos, aplicativos, vídeos, fotos, músicas, documentos, downloads, dados dos programas, arquivos temporários, lixeira e as pastas grandes. Clicando numa linha, a pasta abre no Explorador.
 - O painel e as configurações agora cabem na tela: quando passam da altura, aparece uma barra de rolagem fina.
+- As configurações e as outras telas ficam com a mesma altura da tela de desempenho; o resto rola.
+- Visual novo igual ao painel de configurações rápidas do Windows 11: fundo acrílico translúcido que mostra a cor do papel de parede, cantos arredondados e sombra do próprio Windows. O painel inteiro sobe de dentro da barra de tarefas.
 - Novo: velocidade da internet (o que está chegando e saindo agora) no topo do painel, ao lado do lápis, e na barra de tarefas, colada nos ícones perto do relógio. O contador da barra pode ser desligado na engrenagem.
 - Novo: alerta de temperatura. Avisa no canto da tela quando o processador ou a placa de vídeo passam do limite. Em processadores Intel, o limite vem do máximo de fábrica informado pelo próprio processador. Nos outros, usa uma média segura. Os dois limites podem ser ajustados na engrenagem.
 - Novo: lista de todos os programas que abrem com o Windows, com um botão de liga/desliga para cada um (engrenagem > Programas que abrem com o Windows).

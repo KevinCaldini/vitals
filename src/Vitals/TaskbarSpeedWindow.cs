@@ -30,12 +30,13 @@ namespace Vitals
             ShowActivated = false;
             Topmost = true;
             ResizeMode = ResizeMode.NoResize;
-            Width = 78;
+            Width = 96;
             Height = 34;
             Left = -32000; Top = -32000;
             UseLayoutRounding = true;
             TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
-            var sp = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            // colado à direita: o texto termina logo antes da setinha dos ícones ocultos
+            var sp = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
             foreach (var t in new[] { _up, _down })
             {
                 t.FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI");
@@ -115,7 +116,7 @@ namespace Vitals
                 System.Threading.Tasks.Task.Run(() => { try { _trayLeft = FindTrayLeft(bar, br); } catch { } finally { _reading = false; } });
             }
             int right = br.Right - (int)(240 * scale);
-            if (_trayLeft > br.Left + (br.Right - br.Left) / 2) right = _trayLeft - (int)(4 * scale);
+            if (_trayLeft > br.Left + (br.Right - br.Left) / 2) right = _trayLeft - (int)(2 * scale);
             else
             {
                 var tray = FindWindowEx(bar, IntPtr.Zero, "TrayNotifyWnd", null);
