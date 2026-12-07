@@ -79,7 +79,7 @@ namespace Vitals
                 if (_exiting) return;
                 LastSnapshot = snap;
                 CheckTemperatures(snap);
-                _vm.Apply(snap);
+                if (_flyout.IsVisible) _vm.Apply(snap); // painel fechado: não redesenha nada à toa
                 try
                 {
                     var tip = snap.Tooltip ?? "Vitals";

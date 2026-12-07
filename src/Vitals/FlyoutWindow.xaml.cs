@@ -55,10 +55,13 @@ namespace Vitals
         bool _animOpening;
         Stopwatch _anim;
         int _offset;           // deslocamento atual em relação à posição final
+        IntPtr _tray;
+        int _lastY = int.MinValue;
 
         public void ShowFlyout()
         {
             Native.GetCursorPos(out _anchor);
+            if (!IsVisible && App.LastSnapshot != null) VM.Apply(App.LastSnapshot);
             try
             {
                 var scr = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(_anchor.X, _anchor.Y));
@@ -105,6 +108,8 @@ namespace Vitals
             _animOpening = opening;
             _slideFrom = TaskbarOnTop() ? -px : px;
             _animMs = ms;
+            _tray = Native.FindWindow("Shell_TrayWnd", null);
+            _lastY = int.MinValue;
             _anim = Stopwatch.StartNew();
             if (opening) _offset = _slideFrom;
             ComputeTarget();
@@ -186,13 +191,15 @@ namespace Vitals
         void ApplyPos(bool underTaskbar)
         {
             var h = new WindowInteropHelper(this).Handle;
+            int y = _ty + _offset;
+            if (underTaskbar && y == _lastY) return; // nada mudou neste quadro
+            _lastY = y;
             IntPtr after = Native.HWND_TOPMOST;
             if (underTaskbar)
             {
-                var tray = Native.FindWindow("Shell_TrayWnd", null);
-                if (tray != IntPtr.Zero) after = tray;
+                if (_tray != IntPtr.Zero) after = _tray;
             }
-            Native.SetWindowPos(h, after, _tx, _ty + _offset, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
+            Native.SetWindowPos(h, after, _tx, y, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
         }
 
         // ---------------- fundo acrílico (igual ao painel do Windows 11) ----------------
@@ -217,7 +224,14 @@ namespace Vitals
                 }
             }
             catch (Exception ex) { Log.Write("backdrop: " + ex.Message); }
-            if (!ok) Surface.Background = new SolidColorBrush(Color.FromRgb(0x2B, 0x2B, 0x2B));
+            // Sem botões de janela (o "X" que o Windows desenharia no canto).
+            int style = GetWindowLong(h, GWL_STYLE);
+            SetWindowLong(h, GWL_STYLE, style & ~(WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX));
+            // Tom escuro forte por cima do acrílico, como no painel do Windows:
+            // só um toque leve da cor do papel de parede passa.
+            Surface.Background = ok
+                ? new SolidColorBrush(Color.FromArgb(0xD6, 0x24, 0x24, 0x24))
+                : new SolidColorBrush(Color.FromRgb(0x2B, 0x2B, 0x2B));
         }
 
         const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20, DWMWA_WINDOW_CORNER_PREFERENCE = 33, DWMWA_SYSTEMBACKDROP_TYPE = 38;
@@ -836,7 +850,8 @@ namespace Vitals
             ((App)Application.Current).ExitApp();
         }
 
-        const int GWL_EXSTYLE = -20;
+        const int GWL_EXSTYLE = -20, GWL_STYLE = -16;
+        const int WS_SYSMENU = 0x00080000, WS_MINIMIZEBOX = 0x00020000, WS_MAXIMIZEBOX = 0x00010000;
         const int WS_EX_TOOLWINDOW = 0x00000080;
         [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr hWnd, int nIndex);
         [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);

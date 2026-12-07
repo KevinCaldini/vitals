@@ -109,7 +109,12 @@ namespace Vitals
 
             double scale = Native.GetMonitorScale(center);
             int w = (int)Math.Round(Width * scale), h = (int)Math.Round(Height * scale);
-            if ((DateTime.Now - _trayReadAt).TotalSeconds > 4 && !_reading)
+            // Ler os ícones da barra é caro para o Explorer: só relê quando a barra muda
+            // de tamanho/lugar, quando ainda não achou, ou a cada 30 s (ícones novos na bandeja).
+            bool barMoved = br.Left != _lastBar.Left || br.Right != _lastBar.Right || br.Top != _lastBar.Top || br.Bottom != _lastBar.Bottom;
+            _lastBar = br;
+            double every = _trayLeft == 0 ? 5 : 30;
+            if ((barMoved || (DateTime.Now - _trayReadAt).TotalSeconds > every) && !_reading)
             {
                 _reading = true;
                 _trayReadAt = DateTime.Now;
@@ -128,6 +133,7 @@ namespace Vitals
         }
 
         DateTime _trayReadAt = DateTime.MinValue;
+        RECT _lastBar;
         volatile bool _reading;
         volatile int _trayLeft;
 
