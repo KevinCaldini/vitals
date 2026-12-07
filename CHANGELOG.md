@@ -11,7 +11,14 @@
 - Novo: setinha no canto dos cards de SSD e HD que mostra o que está ocupando espaço: jogos, aplicativos, vídeos, fotos, músicas, documentos, downloads, dados dos programas, arquivos temporários, lixeira e as pastas grandes. Clicando numa linha, a pasta abre no Explorador.
 - O painel e as configurações agora cabem na tela: quando passam da altura, aparece uma barra de rolagem fina.
 - As configurações e as outras telas ficam com a mesma altura da tela de desempenho; o resto rola.
-- Visual novo igual ao painel de configurações rápidas do Windows 11: fundo acrílico translúcido que mostra a cor do papel de parede, cantos arredondados e sombra do próprio Windows. O painel inteiro sobe de dentro da barra de tarefas.
+- Visual novo igual ao painel de configurações rápidas do Windows 11: fundo acrílico escuro com um toque da cor do papel de parede, cantos arredondados e sombra do próprio Windows.
+- Animação de abrir e fechar mais suave: o painel sobe de dentro da barra de tarefas e desce de volta até ela, sem engasgar.
+- Rolagem suave com a roda do mouse.
+- O contador de internet agora fica dentro da própria barra de tarefas, com a mesma letra do relógio. Ele não some mais quando um painel do Windows (volume, internet) abre.
+- O que ocupa espaço no disco aparece na hora quando você reabre a tela (o Vitals confere de novo por trás).
+- Corrigido: às vezes o painel não abria de novo logo depois de fechar.
+- Corrigido: a sombra do painel escurecia a barra de tarefas.
+- Mais leve: com o painel fechado, o Vitals não redesenha nada à toa.
 - Novo: velocidade da internet (o que está chegando e saindo agora) no topo do painel, ao lado do lápis, e na barra de tarefas, colada nos ícones perto do relógio. O contador da barra pode ser desligado na engrenagem.
 - Novo: alerta de temperatura. Avisa no canto da tela quando o processador ou a placa de vídeo passam do limite. Em processadores Intel, o limite vem do máximo de fábrica informado pelo próprio processador. Nos outros, usa uma média segura. Os dois limites podem ser ajustados na engrenagem.
 - Novo: lista de todos os programas que abrem com o Windows, com um botão de liga/desliga para cada um (engrenagem > Programas que abrem com o Windows).
