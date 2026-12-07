@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Shapes;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 
@@ -312,6 +313,103 @@ namespace Vitals
                 NotesList.Children.Add(card);
             }
             VM.Page = "notes";
+        }
+
+        // ---------------- por que o PC está lento? ----------------
+
+        bool _diagnosing;
+
+        async void OnDiagnose(object sender, RoutedEventArgs e)
+        {
+            if (_diagnosing) return;
+            if (VM.EditMode) EndEdit();
+            _diagnosing = true;
+            VM.Page = "diag";
+            DiagAgain.IsEnabled = false;
+            DiagList.Children.Clear();
+            DiagList.Children.Add(DiagCard(Severity.Info, "Analisando o PC...", "Estou observando os programas, a memória, os discos e as temperaturas por alguns segundos.", null, null, null, true));
+            DiagScroll.ScrollToTop();
+            try
+            {
+                var d = await Diagnoser.RunAsync(App.LastSnapshot);
+                if (VM.Page != "diag") return;
+                DiagList.Children.Clear();
+                DiagList.Children.Add(DiagHeader(d));
+                foreach (var f in d.Findings)
+                    DiagList.Children.Add(DiagCard(f.Level, f.Title, f.Text, f.Tip, f.ActionLabel, f.Action, false));
+            }
+            catch (Exception ex)
+            {
+                Log.Write("diagnóstico: " + ex.Message);
+                DiagList.Children.Clear();
+                DiagList.Children.Add(DiagCard(Severity.Info, "Não consegui analisar agora", "Tente de novo em alguns segundos.", null, null, null, false));
+            }
+            finally { _diagnosing = false; DiagAgain.IsEnabled = true; }
+        }
+
+        static Brush SevBrush(Severity s) => new SolidColorBrush(s switch
+        {
+            Severity.High => Color.FromRgb(0xFF, 0x6B, 0x6B),
+            Severity.Warn => Color.FromRgb(0xFF, 0xB0, 0x4C),
+            Severity.Ok => Color.FromRgb(0x6C, 0xCB, 0x5F),
+            _ => Color.FromRgb(0x4C, 0xC2, 0xFF),
+        });
+
+        UIElement DiagHeader(Diagnosis d)
+        {
+            var sp = new StackPanel { Margin = new Thickness(6, 2, 6, 12) };
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            row.Children.Add(new Ellipse { Width = 10, Height = 10, Fill = SevBrush(d.Level), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 1, 8, 0) });
+            row.Children.Add(new TextBlock { Text = d.Headline, FontSize = 15, FontWeight = FontWeights.SemiBold });
+            sp.Children.Add(row);
+            sp.Children.Add(new TextBlock { Text = d.Summary, TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Color.FromRgb(0xC8, 0xC8, 0xC8)), FontSize = 12, Margin = new Thickness(0, 6, 0, 0) });
+            return sp;
+        }
+
+        UIElement DiagCard(Severity lvl, string title, string text, string tip, string actionLabel, Action action, bool loading)
+        {
+            var card = new Border
+            {
+                CornerRadius = new CornerRadius(6), Background = new SolidColorBrush(Color.FromRgb(0x32, 0x32, 0x32)),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0x38, 0x38, 0x38)), BorderThickness = new Thickness(1),
+                Padding = new Thickness(14, 11, 14, 12), Margin = new Thickness(0, 0, 0, 6),
+            };
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition());
+            var bar = new Border { CornerRadius = new CornerRadius(1.5), Background = SevBrush(lvl), Margin = new Thickness(0, 2, 0, 2) };
+            grid.Children.Add(bar);
+            var sp = new StackPanel { Margin = new Thickness(12, 0, 0, 0) };
+            Grid.SetColumn(sp, 1);
+            sp.Children.Add(new TextBlock { Text = title, FontSize = 13, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+            if (!string.IsNullOrEmpty(text))
+                sp.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Color.FromRgb(0xC8, 0xC8, 0xC8)), FontSize = 12, Margin = new Thickness(0, 4, 0, 0) });
+            if (!string.IsNullOrEmpty(tip))
+            {
+                var tipRow = new Grid { Margin = new Thickness(0, 6, 0, 0) };
+                tipRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                tipRow.ColumnDefinitions.Add(new ColumnDefinition());
+                tipRow.Children.Add(new TextBlock { Text = "O que fazer:", FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Accent, Margin = new Thickness(0, 0, 6, 0) });
+                var t = new TextBlock { Text = tip, TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = new SolidColorBrush(Color.FromRgb(0xE6, 0xE6, 0xE6)) };
+                Grid.SetColumn(t, 1);
+                tipRow.Children.Add(t);
+                sp.Children.Add(tipRow);
+            }
+            if (actionLabel != null && action != null)
+            {
+                var b = new Button { Content = actionLabel, Style = (Style)FindResource("Pill"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 10, 0, 0) };
+                b.Click += (s, e) => { action(); b.IsEnabled = false; b.Content = "Pronto"; };
+                sp.Children.Add(b);
+            }
+            if (loading)
+            {
+                var pb = new ProgressBar { Style = (Style)FindResource("Bar"), IsIndeterminate = false, Margin = new Thickness(0, 10, 0, 0), Value = 0 };
+                pb.BeginAnimation(System.Windows.Controls.Primitives.RangeBase.ValueProperty, new DoubleAnimation(0, 100, TimeSpan.FromMilliseconds(2400)) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } });
+                sp.Children.Add(pb);
+            }
+            grid.Children.Add(sp);
+            card.Child = grid;
+            return card;
         }
 
         void OnTaskManager(object sender, RoutedEventArgs e)

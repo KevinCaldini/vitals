@@ -1,5 +1,10 @@
 # Notas de atualização do Vitals
 
+## 1.2.0
+- Novo: botão "Por que o PC está lento?" no topo do painel. O Vitals observa o PC por alguns segundos e explica em português simples quem é o culpado do momento (um programa, a memória cheia, o disco no máximo, temperatura alta, pouco espaço no C: ou muitos dias sem reiniciar) e o que fazer.
+- Quando o culpado é um programa aberto, aparece um botão para fechar ele (funciona como clicar no X, então nada é perdido sem perguntar).
+- Reconhece o que o Windows faz sozinho, como o antivírus verificando arquivos, o Windows Update e a pesquisa do Windows, e avisa que é só esperar.
+
 ## 1.1.0
 - Novo: engrenagem ao lado do lápis, com as configurações do Vitals.
 - Novo: o Vitals procura atualizações sozinho. Quando sai uma versão nova, ele baixa em segundo plano e avisa no canto da tela. É só clicar para atualizar.

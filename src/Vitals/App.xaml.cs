@@ -76,6 +76,7 @@ namespace Vitals
             _hw.Updated += snap => Dispatcher.BeginInvoke(new Action(() =>
             {
                 if (_exiting) return;
+                LastSnapshot = snap;
                 _vm.Apply(snap);
                 try
                 {
@@ -103,6 +104,7 @@ namespace Vitals
         // ---------------- atualizações ----------------
 
         public static bool IsElevatedProcess { get; private set; }
+        public static Snapshot LastSnapshot { get; private set; }
         bool _updateBalloon;
         System.Windows.Threading.DispatcherTimer _updateTimer;
 

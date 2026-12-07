@@ -103,17 +103,18 @@ namespace Vitals
             set
             {
                 Set(ref _page, value);
-                foreach (var n in new[] { nameof(MainVisibility), nameof(SettingsVisibility), nameof(NotesVisibility), nameof(BackVisibility), nameof(GearVisibility), nameof(HeaderText) }) Raise(n);
+                foreach (var n in new[] { nameof(MainVisibility), nameof(SettingsVisibility), nameof(NotesVisibility), nameof(DiagVisibility), nameof(BackVisibility), nameof(GearVisibility), nameof(HeaderText) }) Raise(n);
             }
         }
         static Visibility V(bool b) => b ? Visibility.Visible : Visibility.Collapsed;
         public Visibility MainVisibility => V(_page == "main");
         public Visibility SettingsVisibility => V(_page == "settings");
         public Visibility NotesVisibility => V(_page == "notes");
+        public Visibility DiagVisibility => V(_page == "diag");
         public Visibility BackVisibility => V(_page != "main");
         public Visibility GearVisibility => V(_page == "main" && !_edit);
 
-        public string HeaderText => _page == "settings" ? "Configurações" : _page == "notes" ? "Notas de atualização" : _edit ? "Organizar cards" : "Desempenho";
+        public string HeaderText => _page == "settings" ? "Configurações" : _page == "notes" ? "Notas de atualização" : _page == "diag" ? "Por que o PC está lento?" : _edit ? "Organizar cards" : "Desempenho";
         public Geometry EditIcon => Icons.Get(_edit ? "check" : "pencil");
         public string EditTooltip => _edit ? "Concluir" : "Editar a posição dos cards";
 

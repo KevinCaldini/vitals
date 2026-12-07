@@ -317,7 +317,11 @@ namespace Vitals
                 item.Stats.Add(new StatData(d.Letters.Count == 1 ? "Unidade" : "Unidades",
                     d.Letters.Count > 0 ? string.Join("  ", d.Letters.Select(c => c + ":")) : "Nenhuma"));
                 snap.Items.Add(item);
+                snap.Disks.Add(new DiskMetric { Name = d.Name, IsHdd = hdd, Activity = dAct, Letters = new List<char>(d.Letters) });
             }
+
+            snap.CpuLoad = cpuLoad; snap.CpuTemp = cpuTemp; snap.GpuLoad = gpuLoad; snap.GpuTemp = gpuTemp;
+            snap.RamPct = ramPct; snap.RamTotalGb = total / (1024.0 * 1024 * 1024);
 
             // ---------- Aviso ----------
             if (!cpuTemp.HasValue)

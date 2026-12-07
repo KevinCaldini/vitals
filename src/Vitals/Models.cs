@@ -28,5 +28,18 @@ namespace Vitals
         public List<ItemData> Items = new List<ItemData>();
         public string Notice;
         public string Tooltip;
+
+        // números "crus" para o diagnóstico "Por que o PC está lento?"
+        public double? CpuLoad, CpuTemp, GpuLoad, GpuTemp, RamPct;
+        public double RamTotalGb;
+        public List<DiskMetric> Disks = new List<DiskMetric>();
+    }
+
+    public sealed class DiskMetric
+    {
+        public string Name;
+        public bool IsHdd;
+        public double? Activity;
+        public List<char> Letters = new List<char>();
     }
 }

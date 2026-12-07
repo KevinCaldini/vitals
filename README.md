@@ -15,7 +15,9 @@ O Vitals fica como um ícone de medidor ao lado do relógio. Clicando nele, abre
 | Placa de vídeo | uso, temperatura, fan e memória de vídeo |
 | SSD / NVMe / Disco Rígido | espaço usado, temperatura, atividade e unidades (C:, D:...) |
 
-Os números se atualizam a cada segundo enquanto o painel está aberto. O lápis no canto muda a ordem dos cards e a engrenagem abre as configurações.
+Os números se atualizam a cada segundo enquanto o painel está aberto.
+
+No topo do painel, o botão **Por que o PC está lento?** observa o PC por alguns segundos e explica em português simples o culpado do momento (um programa, memória cheia, disco no máximo, temperatura, pouco espaço no C:...) e o que fazer. O lápis no canto muda a ordem dos cards e a engrenagem abre as configurações.
 
 ## Baixar
 
