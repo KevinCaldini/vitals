@@ -33,6 +33,8 @@ namespace Vitals
         public double? CpuLoad, CpuTemp, GpuLoad, GpuTemp, RamPct;
         public double RamTotalGb;
         public double? BatteryHealth;
+        public double CpuLimitAuto = 95, GpuLimitAuto = 88;   // limite de temperatura sugerido para cada peça
+        public string CpuLimitSource, GpuLimitSource;          // de onde veio o limite (explicação simples)
         public List<DiskMetric> Disks = new List<DiskMetric>();
     }
 

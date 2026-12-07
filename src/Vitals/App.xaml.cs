@@ -78,6 +78,7 @@ namespace Vitals
             {
                 if (_exiting) return;
                 LastSnapshot = snap;
+                CheckTemperatures(snap);
                 _vm.Apply(snap);
                 try
                 {
@@ -88,7 +89,7 @@ namespace Vitals
             }));
             _hw.Start();
 
-            SystemEvents.UserPreferenceChanged += (s, ev) => Dispatcher.BeginInvoke(new Action(RefreshTrayIcon));
+            SystemEvents.UserPreferenceChanged += (s, ev) => Dispatcher.BeginInvoke(new Action(() => { RefreshTrayIcon(); _speed?.ApplyTheme(); }));
             SystemEvents.DisplaySettingsChanged += (s, ev) => Dispatcher.BeginInvoke(new Action(RefreshTrayIcon));
 
             // No Windows 11 ícones novos ficam escondidos no "^". Na primeira vez, mostra direto na barra.
@@ -99,6 +100,7 @@ namespace Vitals
 
             SetupUpdates();
             SetupStartupWatch();
+            ApplyNetSpeed();
 
             if (show) Dispatcher.BeginInvoke(new Action(() => _flyout.ShowFlyout()), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         }
@@ -131,8 +133,9 @@ namespace Vitals
             {
                 if (_updateBalloon) InstallUpdate();
                 else if (_startupBalloon) { _flyout.OpenStartupPage(PendingStartup); }
+                else if (_tempBalloon && !_flyout.IsOpen) { _flyout.ShowFlyout(); }
             };
-            _tray.BalloonTipClosed += (s, e) => { _updateBalloon = false; _startupBalloon = false; };
+            _tray.BalloonTipClosed += (s, e) => { _updateBalloon = false; _startupBalloon = false; _tempBalloon = false; };
             // primeira verificação alguns segundos depois de abrir, depois a cada 6 horas
             _updateTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
             _updateTimer.Tick += async (s, e) =>
@@ -141,6 +144,51 @@ namespace Vitals
                 if (Settings.Current.AutoUpdate && Updater.Ready == null) await Updater.BackgroundCheckAsync();
             };
             _updateTimer.Start();
+        }
+
+        // ---------------- velocidade da internet na barra de tarefas ----------------
+
+        TaskbarSpeedWindow _speed;
+
+        public void ApplyNetSpeed()
+        {
+            if (Settings.Current.ShowNetSpeed)
+            {
+                _speed ??= new TaskbarSpeedWindow();
+                _speed.Start();
+            }
+            else _speed?.Stop();
+        }
+
+        // ---------------- alerta de temperatura ----------------
+
+        bool _tempBalloon;
+        int _cpuHot, _gpuHot;
+        DateTime _cpuAlertAt = DateTime.MinValue, _gpuAlertAt = DateTime.MinValue;
+
+        void CheckTemperatures(Snapshot s)
+        {
+            var st = Settings.Current;
+            if (!st.TempAlerts) return;
+            double cpuLimit = st.CpuTempLimit ?? s.CpuLimitAuto;
+            double gpuLimit = st.GpuTempLimit ?? s.GpuLimitAuto;
+            // precisa ficar acima do limite em 2 leituras seguidas (evita alarme por um pico de 1 segundo)
+            _cpuHot = s.CpuTemp >= cpuLimit ? _cpuHot + 1 : 0;
+            _gpuHot = s.GpuTemp >= gpuLimit ? _gpuHot + 1 : 0;
+            if (_cpuHot >= 2 && (DateTime.Now - _cpuAlertAt).TotalMinutes >= 10)
+            {
+                _cpuAlertAt = DateTime.Now;
+                ShowBalloon($"Processador muito quente: {s.CpuTemp:0} °C",
+                    $"O limite é {cpuLimit:0} °C. Feche programas pesados e veja se os fans estão girando. Se passar muito disso, o PC pode travar ou desligar sozinho.", false);
+                _tempBalloon = true;
+            }
+            else if (_gpuHot >= 2 && (DateTime.Now - _gpuAlertAt).TotalMinutes >= 10)
+            {
+                _gpuAlertAt = DateTime.Now;
+                ShowBalloon($"Placa de vídeo muito quente: {s.GpuTemp:0} °C",
+                    $"O limite é {gpuLimit:0} °C. Feche o jogo ou programa pesado por um tempo e veja se os fans da placa estão girando.", false);
+                _tempBalloon = true;
+            }
         }
 
         // ---------------- vigia da inicialização ----------------
@@ -173,6 +221,7 @@ namespace Vitals
         {
             _updateBalloon = update;
             _startupBalloon = false;
+            _tempBalloon = false;
             try { _tray.ShowBalloonTip(8000, title, text, Forms.ToolTipIcon.None); } catch { }
         }
 

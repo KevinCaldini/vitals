@@ -140,7 +140,7 @@ namespace Vitals
             }
 
             // ---------- Temperatura ----------
-            if (hw?.CpuTemp >= 90)
+            if (hw != null && hw.CpuTemp >= (Settings.Current.CpuTempLimit ?? hw.CpuLimitAuto))
                 f.Add(new Finding
                 {
                     Level = Severity.High, Score = 90,
@@ -148,7 +148,7 @@ namespace Vitals
                     Text = "Quando esquenta demais, o processador diminui a velocidade sozinho para se proteger, e o PC fica lento.",
                     Tip = "Veja se os fans estão girando, limpe a poeira do gabinete e deixe espaço para o ar circular.",
                 });
-            if (hw?.GpuTemp >= 85)
+            if (hw != null && hw.GpuTemp >= (Settings.Current.GpuTempLimit ?? hw.GpuLimitAuto))
                 f.Add(new Finding
                 {
                     Level = Severity.Warn, Score = 80,

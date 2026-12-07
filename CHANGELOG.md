@@ -6,6 +6,8 @@
 - Reconhece o que o Windows faz sozinho, como o antivírus verificando arquivos, o Windows Update e a pesquisa do Windows, e avisa que é só esperar.
 - Novo card "Bateria" (só em notebook): carga, saúde da bateria (quanto ela já perdeu da capacidade original), capacidade em Wh e ciclos de carga.
 - Novo: vigia da inicialização. Quando um programa se coloca para abrir junto com o Windows, o Vitals avisa no canto da tela e você bloqueia na hora.
+- Novo: velocidade da internet (download e upload) na barra de tarefas, ao lado do relógio, e um card "Internet" no painel. Dá para desligar na engrenagem.
+- Novo: alerta de temperatura. Avisa no canto da tela quando o processador ou a placa de vídeo passam do limite. Em processadores Intel, o limite vem do máximo de fábrica informado pelo próprio processador. Nos outros, usa uma média segura. Os dois limites podem ser ajustados na engrenagem.
 - Novo: lista de todos os programas que abrem com o Windows, com um botão de liga/desliga para cada um (engrenagem > Programas que abrem com o Windows).
 
 ## 1.1.0

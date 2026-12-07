@@ -229,6 +229,9 @@ namespace Vitals
         {
             AutoUpdate.IsChecked = Settings.Current.AutoUpdate;
             WatchStartup.IsChecked = Settings.Current.WatchStartup;
+            NetSpeedSwitch.IsChecked = Settings.Current.ShowNetSpeed;
+            TempAlertSwitch.IsChecked = Settings.Current.TempAlerts;
+            RefreshLimits();
             VersionText.Text = "Vitals " + Updater.CurrentText;
             if (Updater.Ready != null) ShowReady(Updater.Ready);
             else if (!_checking) { UpdateStatus.Text = "Veja se tem uma versão nova do Vitals."; UpdateButton.Content = "Procurar atualizações"; UpdateButton.Style = (Style)FindResource("Pill"); }
@@ -315,6 +318,58 @@ namespace Vitals
                 NotesList.Children.Add(card);
             }
             VM.Page = "notes";
+        }
+
+        // ---------------- internet e alerta de temperatura ----------------
+
+        void OnNetSpeed(object sender, RoutedEventArgs e)
+        {
+            Settings.Current.ShowNetSpeed = NetSpeedSwitch.IsChecked == true;
+            Settings.Current.Save();
+            ((App)Application.Current).ApplyNetSpeed();
+        }
+
+        void OnTempAlert(object sender, RoutedEventArgs e)
+        {
+            Settings.Current.TempAlerts = TempAlertSwitch.IsChecked == true;
+            Settings.Current.Save();
+        }
+
+        void RefreshLimits()
+        {
+            var snap = App.LastSnapshot;
+            var st = Settings.Current;
+            double cpuAuto = snap?.CpuLimitAuto ?? 95, gpuAuto = snap?.GpuLimitAuto ?? 88;
+            CpuLimitText.Text = st.CpuTempLimit.HasValue
+                ? $"Avisa a partir de {st.CpuTempLimit} °C (você ajustou)."
+                : $"Avisa a partir de {cpuAuto:0} °C. Automático: {snap?.CpuLimitSource ?? "média segura"}.";
+            GpuLimitText.Text = st.GpuTempLimit.HasValue
+                ? $"Avisa a partir de {st.GpuTempLimit} °C (você ajustou)."
+                : $"Avisa a partir de {gpuAuto:0} °C. Automático: {snap?.GpuLimitSource ?? "média segura"}.";
+        }
+
+        void ChangeLimit(bool cpu, int delta)
+        {
+            var snap = App.LastSnapshot;
+            var st = Settings.Current;
+            int cur = cpu ? st.CpuTempLimit ?? (int)(snap?.CpuLimitAuto ?? 95) : st.GpuTempLimit ?? (int)(snap?.GpuLimitAuto ?? 88);
+            int v = Math.Clamp(cur + delta, 60, 110);
+            if (cpu) st.CpuTempLimit = v; else st.GpuTempLimit = v;
+            st.Save();
+            RefreshLimits();
+        }
+
+        void OnCpuMinus(object sender, RoutedEventArgs e) => ChangeLimit(true, -1);
+        void OnCpuPlus(object sender, RoutedEventArgs e) => ChangeLimit(true, 1);
+        void OnGpuMinus(object sender, RoutedEventArgs e) => ChangeLimit(false, -1);
+        void OnGpuPlus(object sender, RoutedEventArgs e) => ChangeLimit(false, 1);
+
+        void OnLimitsAuto(object sender, RoutedEventArgs e)
+        {
+            Settings.Current.CpuTempLimit = null;
+            Settings.Current.GpuTempLimit = null;
+            Settings.Current.Save();
+            RefreshLimits();
         }
 
         // ---------------- programas que abrem com o Windows ----------------

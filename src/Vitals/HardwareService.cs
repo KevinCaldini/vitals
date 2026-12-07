@@ -30,6 +30,8 @@ namespace Vitals
         DateTime _disksReadAt = DateTime.MinValue;
         RamStatic _ram;
         string _boardName;
+        double? _cpuTjMax;
+        readonly NetSpeed _net = new NetSpeed();
         double? _batDesigned, _batFull; int? _batCycles;
         DateTime _batReadAt = DateTime.MinValue;
 
@@ -128,6 +130,13 @@ namespace Vitals
                 cpuTemp = Pick(temps, "CPU Package", "Core (Tctl/Tdie)", "Core (Tctl)", "Tdie", "Core Average", "Core Max")
                           ?? (temps.Count > 0 ? temps.Max(s => (double)s.Value.Value) : (double?)null);
                 cpuLoad = Pick(all.Where(s => s.SensorType == SensorType.Load).ToList(), "CPU Total");
+                // limite real: processadores Intel informam a "distância até o TjMax" (temperatura máxima de fábrica)
+                var dist = all.FirstOrDefault(x => x.SensorType == SensorType.Temperature && x.Name.EndsWith("Distance to TjMax") && x.Value.HasValue);
+                if (dist != null)
+                {
+                    var core = all.FirstOrDefault(x => x.SensorType == SensorType.Temperature && x.Name == dist.Name.Replace(" Distance to TjMax", "") && x.Value.HasValue);
+                    if (core != null) { _cpuTjMax = Math.Round(core.Value.Value + dist.Value.Value); }
+                }
                 var clocks = all.Where(s => s.SensorType == SensorType.Clock && s.Name.Contains("Core") && !s.Name.Contains("Bus") && s.Value > 0).ToList();
                 if (clocks.Count > 0) cpuClock = clocks.Average(s => (double)s.Value.Value);
             }
@@ -259,6 +268,8 @@ namespace Vitals
                 gpuItem.Stats.Add(new StatData("Temperatura", Temp(gpuTemp), TempLevel(gpuTemp, 80, 87)));
                 gpuItem.Stats.Add(new StatData("Fan", fan));
                 gpuItem.Stats.Add(new StatData("Memória de vídeo", vram));
+                if (gpu.HardwareType == HardwareType.GpuNvidia) { snap.GpuLimitAuto = 88; snap.GpuLimitSource = "média segura para placas NVIDIA"; }
+                else { snap.GpuLimitAuto = 95; snap.GpuLimitSource = "média segura para esta placa"; }
                 snap.Items.Add(gpuItem);
             }
 
@@ -322,8 +333,26 @@ namespace Vitals
                 snap.Disks.Add(new DiskMetric { Name = d.Name, IsHdd = hdd, Activity = dAct, Letters = new List<char>(d.Letters) });
             }
 
+            string cpuName = cpu?.Name ?? "";
+            if (_cpuTjMax >= 80 && _cpuTjMax <= 115) { snap.CpuLimitAuto = _cpuTjMax.Value - 5; snap.CpuLimitSource = $"o máximo de fábrica deste processador é {_cpuTjMax:0} °C"; }
+            else if (cpuName.IndexOf("AMD", StringComparison.OrdinalIgnoreCase) >= 0) { snap.CpuLimitAuto = 95; snap.CpuLimitSource = "média segura para processadores AMD Ryzen"; }
+            else { snap.CpuLimitAuto = 95; snap.CpuLimitSource = "média segura para processadores Intel"; }
             snap.CpuLoad = cpuLoad; snap.CpuTemp = cpuTemp; snap.GpuLoad = gpuLoad; snap.GpuTemp = gpuTemp;
             snap.RamPct = ramPct; snap.RamTotalGb = total / (1024.0 * 1024 * 1024);
+
+            // ---------- Internet ----------
+            try
+            {
+                _net.Sample();
+                if (_net.AdapterName != null)
+                {
+                    var net = new ItemData { Key = "net", Icon = "net", Title = "Internet", Model = _net.AdapterName };
+                    net.Stats.Add(new StatData("Download", NetSpeed.Format(_net.DownBps)));
+                    net.Stats.Add(new StatData("Upload", NetSpeed.Format(_net.UpBps)));
+                    snap.Items.Add(net);
+                }
+            }
+            catch { }
 
             // ---------- Bateria (só notebook) ----------
             try

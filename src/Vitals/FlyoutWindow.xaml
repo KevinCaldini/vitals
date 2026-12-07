@@ -415,6 +415,54 @@
                                 <Button Grid.Column="1" Content="Ver" Click="OnShowNotes" Style="{StaticResource Pill}" MinWidth="64"/>
                             </Grid>
                         </Border>
+                        <TextBlock Text="Barra de tarefas e alertas" FontSize="12" FontWeight="SemiBold" Foreground="#A8A8A8" Margin="6,12,0,8"/>
+                        <Border CornerRadius="6" Background="#323232" BorderBrush="#383838" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,12,0">
+                                    <TextBlock Text="Velocidade da internet" FontSize="13" FontWeight="SemiBold"/>
+                                    <TextBlock Text="Mostra o download e o upload na barra de tarefas, ao lado do relógio." TextWrapping="Wrap" Foreground="#A8A8A8" FontSize="11.5" Margin="0,3,0,0"/>
+                                </StackPanel>
+                                <CheckBox Grid.Column="1" x:Name="NetSpeedSwitch" Style="{StaticResource Switch}" VerticalAlignment="Center" Click="OnNetSpeed"/>
+                            </Grid>
+                        </Border>
+                        <Border CornerRadius="6" Background="#323232" BorderBrush="#383838" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,12,0">
+                                    <TextBlock Text="Alerta de temperatura" FontSize="13" FontWeight="SemiBold"/>
+                                    <TextBlock Text="Avisa no canto da tela quando o processador ou a placa de vídeo passam do limite, antes do PC travar ou desligar sozinho." TextWrapping="Wrap" Foreground="#A8A8A8" FontSize="11.5" Margin="0,3,0,0"/>
+                                </StackPanel>
+                                <CheckBox Grid.Column="1" x:Name="TempAlertSwitch" Style="{StaticResource Switch}" VerticalAlignment="Center" Click="OnTempAlert"/>
+                            </Grid>
+                        </Border>
+                        <Border CornerRadius="6" Background="#323232" BorderBrush="#383838" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,12,0">
+                                    <TextBlock Text="Limite do processador" FontSize="13" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="CpuLimitText" Text="—" TextWrapping="Wrap" Foreground="#A8A8A8" FontSize="11.5" Margin="0,3,0,0"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button Content="−" Click="OnCpuMinus" Style="{StaticResource Pill}" MinWidth="34" Margin="0,0,6,0"/>
+                                    <Button Content="+" Click="OnCpuPlus" Style="{StaticResource Pill}" MinWidth="34"/>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                        <Border CornerRadius="6" Background="#323232" BorderBrush="#383838" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,12,0">
+                                    <TextBlock Text="Limite da placa de vídeo" FontSize="13" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="GpuLimitText" Text="—" TextWrapping="Wrap" Foreground="#A8A8A8" FontSize="11.5" Margin="0,3,0,0"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button Content="−" Click="OnGpuMinus" Style="{StaticResource Pill}" MinWidth="34" Margin="0,0,6,0"/>
+                                    <Button Content="+" Click="OnGpuPlus" Style="{StaticResource Pill}" MinWidth="34"/>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                        <Button Content="Voltar os limites para o automático" Click="OnLimitsAuto" Style="{StaticResource Pill}" HorizontalAlignment="Left" Margin="0,0,0,6"/>
                         <TextBlock Text="Inicialização do Windows" FontSize="12" FontWeight="SemiBold" Foreground="#A8A8A8" Margin="6,12,0,8"/>
                         <Border CornerRadius="6" Background="#323232" BorderBrush="#383838" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
                             <Grid>

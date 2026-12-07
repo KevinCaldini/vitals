@@ -11,6 +11,10 @@ namespace Vitals
         public List<string> Order { get; set; } = new List<string>();
         public bool AutoUpdate { get; set; } = true;      // procura e baixa versões novas sozinho
         public string LastRunVersion { get; set; }        // para avisar "Vitals atualizado"
+        public bool ShowNetSpeed { get; set; } = true;    // velocidade da internet na barra de tarefas
+        public bool TempAlerts { get; set; } = true;      // avisa quando a CPU ou a GPU passam do limite
+        public int? CpuTempLimit { get; set; }            // null = automático
+        public int? GpuTempLimit { get; set; }            // null = automático
         public bool WatchStartup { get; set; } = true;    // avisa quando um programa novo abre com o Windows
         public List<string> KnownStartup { get; set; }    // programas de inicialização já conhecidos
 
