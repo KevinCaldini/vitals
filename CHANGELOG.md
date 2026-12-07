@@ -1,5 +1,8 @@
 # Notas de atualização do Vitals
 
+## 1.2.1
+- Visual: ícone redesenhado em vetor, mais nítido em todos os tamanhos, com o mesmo desenho e as mesmas cores.
+
 ## 1.2.0
 - Novo: botão "Por que o PC está lento?" no topo do painel. O Vitals observa o PC por alguns segundos e explica em português simples quem é o culpado do momento (um programa, a memória cheia, o disco no máximo, temperatura alta, pouco espaço no C: ou muitos dias sem reiniciar) e o que fazer.
 - Quando o PC está ligado há muitos dias, aparece o botão "Reiniciar o PC" (pede confirmação). Explica que o "Desligar" normal não zera o sistema por causa da Inicialização Rápida.
