@@ -69,7 +69,7 @@ namespace Vitals
 
             _vm = new FlyoutVM();
             _flyout = new FlyoutWindow(_vm);
-            _flyout.VisibilityToggled += () => { if (_hw != null) { _hw.Fast = _flyout.IsVisible; if (_flyout.IsVisible) _hw.Poke(); } };
+            _flyout.VisibilityToggled += () => { _speed?.BringToFront(); if (_hw != null) { _hw.Fast = _flyout.IsVisible; if (_flyout.IsVisible) _hw.Poke(); } };
 
             CreateTray();
 

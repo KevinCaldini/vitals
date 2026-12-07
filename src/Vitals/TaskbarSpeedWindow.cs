@@ -56,8 +56,31 @@ namespace Vitals
             _timer.Tick += (s, e) => Tick();
         }
 
+        // Quando a barra de tarefas é clicada (ou o painel do Vitals abre/fecha), o Windows
+        // traz a barra para frente e cobre o contador. Fica de olho nisso e volta para
+        // frente na hora, em vez de esperar o próximo segundo.
+        WinEventDelegate _hookProc;
+        IntPtr _hook;
+
+        public void BringToFront()
+        {
+            if (!_timer.IsEnabled) return;
+            Place();
+            foreach (var ms in new[] { 60, 200, 500 })
+            {
+                var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ms) };
+                t.Tick += (s, e) => { t.Stop(); if (_timer.IsEnabled) Place(); };
+                t.Start();
+            }
+        }
+
         public void Start()
         {
+            if (_hook == IntPtr.Zero)
+            {
+                _hookProc = (hk, ev, hwnd, idObj, idChild, thread, time) => BringToFront();
+                _hook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, IntPtr.Zero, _hookProc, 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+            }
             _net.Sample();
             ApplyTheme();
             Show();
@@ -67,6 +90,7 @@ namespace Vitals
 
         public void Stop()
         {
+            if (_hook != IntPtr.Zero) { UnhookWinEvent(_hook); _hook = IntPtr.Zero; }
             _timer.Stop();
             Hide();
         }
@@ -185,6 +209,10 @@ namespace Vitals
         }
 
         // ---------------- Win32 ----------------
+        delegate void WinEventDelegate(IntPtr hWinEventHook, uint eventType, IntPtr hwnd, int idObject, int idChild, uint dwEventThread, uint dwmsEventTime);
+        [DllImport("user32.dll")] static extern IntPtr SetWinEventHook(uint eventMin, uint eventMax, IntPtr hmodWinEventProc, WinEventDelegate lpfnWinEventProc, uint idProcess, uint idThread, uint dwFlags);
+        [DllImport("user32.dll")] static extern bool UnhookWinEvent(IntPtr hWinEventHook);
+        const uint EVENT_SYSTEM_FOREGROUND = 3, WINEVENT_OUTOFCONTEXT = 0, WINEVENT_SKIPOWNPROCESS = 2;
         [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string cls, string title);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);

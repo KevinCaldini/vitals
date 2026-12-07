@@ -22,7 +22,8 @@ namespace Vitals
         {
             InitializeComponent();
             DataContext = vm;
-            Deactivated += (s, e) => HideFlyout();
+            Deactivated += (s, e) => OnDeactivated();
+            PreviewMouseWheel += OnSmoothWheel;
             PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape) HideFlyout(); };
             SourceInitialized += (s, e) =>
             {
@@ -50,18 +51,16 @@ namespace Vitals
         // da barra de tarefas, como o painel de configurações rápidas do Windows 11.
 
         int _tx, _ty;          // posição final (pixels)
-        int _slideFrom;        // deslocamento inicial em pixels (positivo = vem de baixo)
-        double _animMs;
-        bool _animOpening;
-        Stopwatch _anim;
-        int _offset;           // deslocamento atual em relação à posição final
+        int _animGen;          // cada animação nova invalida a anterior
+        bool _animating;
         IntPtr _tray;
-        int _lastY = int.MinValue;
+        DateTime _shownAt;
 
         public void ShowFlyout()
         {
             Native.GetCursorPos(out _anchor);
-            if (!IsVisible && App.LastSnapshot != null) VM.Apply(App.LastSnapshot);
+            bool wasVisible = IsVisible;
+            if (!wasVisible && App.LastSnapshot != null) VM.Apply(App.LastSnapshot);
             try
             {
                 var scr = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(_anchor.X, _anchor.Y));
@@ -70,27 +69,46 @@ namespace Vitals
             }
             catch { }
             _closing = false;
-            StopAnim();
-            if (!IsVisible)
+            _shownAt = DateTime.Now;
+            if (!wasVisible)
             {
                 Left = -32000; Top = -32000;
                 Show();
             }
             UpdateLayout();
+            double scale = Native.GetMonitorScale(_anchor);
+            int px = (int)Math.Round(Math.Min(Math.Max(ActualHeight * 0.4, 90), 260) * scale);
+            int from = TaskbarOnTop() ? -px : px;
+            // já começa escondida atrás da barra de tarefas, antes do primeiro quadro
+            if (!wasVisible) { ComputeTarget(); MoveTo(_ty + from, true, false); }
             Activate();
             var h = new WindowInteropHelper(this).Handle;
             Native.SetForegroundWindow(h);
             Focus();
-
-            double scale = Native.GetMonitorScale(_anchor);
-            int px = (int)Math.Round(Math.Min(Math.Max(ActualHeight * 0.35, 80), 220) * scale);
-            StartAnim(true, px, 260);
+            StartSlide(true, from, 0, 230, wasVisible);
             VisibilityToggled?.Invoke();
         }
 
         bool _closing;
         public bool IsOpen => IsVisible && !_closing;
         public bool SettingsOpen => VM.Page == "settings";
+
+        void OnDeactivated()
+        {
+            // Logo depois de abrir, o Windows às vezes tira o foco por um instante
+            // (o clique na bandeja). Nesse caso pega o foco de volta em vez de fechar.
+            if ((DateTime.Now - _shownAt).TotalMilliseconds < 350 && !_closing)
+            {
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (_closing || !IsVisible) return;
+                    Activate();
+                    Native.SetForegroundWindow(new WindowInteropHelper(this).Handle);
+                }), System.Windows.Threading.DispatcherPriority.Input);
+                return;
+            }
+            HideFlyout();
+        }
 
         public void HideFlyout()
         {
@@ -99,63 +117,83 @@ namespace Vitals
             LastHidden = DateTime.Now;
             EndEdit();
             double scale = Native.GetMonitorScale(_anchor);
-            int px = (int)Math.Round(Math.Min(Math.Max(ActualHeight * 0.3, 70), 180) * scale);
-            StartAnim(false, px, 150);
+            int px = (int)Math.Round(Math.Min(Math.Max(ActualHeight * 0.4, 90), 260) * scale);
+            StartSlide(false, 0, TaskbarOnTop() ? -px : px, 160);
         }
 
-        void StartAnim(bool opening, int px, double ms)
+        // A animação roda numa linha própria, no ritmo da tela (DwmFlush = 1 quadro),
+        // assim não engasga quando a interface está ocupada desenhando.
+        void StartSlide(bool opening, int fromOffset, int toOffset, double ms, bool fromCurrent = false)
         {
-            _animOpening = opening;
-            _slideFrom = TaskbarOnTop() ? -px : px;
-            _animMs = ms;
-            _tray = Native.FindWindow("Shell_TrayWnd", null);
-            _lastY = int.MinValue;
-            _anim = Stopwatch.StartNew();
-            if (opening) _offset = _slideFrom;
+            int gen = ++_animGen;
+            _animating = true;
             ComputeTarget();
-            ApplyPos(true);
-            CompositionTarget.Rendering -= OnAnimFrame;
-            CompositionTarget.Rendering += OnAnimFrame;
+            var h = new WindowInteropHelper(this).Handle;
+            _tray = Native.FindWindow("Shell_TrayWnd", null);
+            int startY = opening && !fromCurrent ? _ty + fromOffset : CurrentY(h);
+            int endY = _ty + toOffset;
+            int x = _tx;
+            IntPtr tray = _tray;
+            var th = new System.Threading.Thread(() =>
+            {
+                var sw = Stopwatch.StartNew();
+                int last = int.MinValue;
+                while (gen == _animGen)
+                {
+                    double t = Math.Min(1, sw.Elapsed.TotalMilliseconds / ms);
+                    double k = opening ? 1 - Math.Pow(1 - t, 3.5)   // rápido no começo, freando no fim
+                                       : t * t;                      // acelera para dentro da barra
+                    int y = (int)Math.Round(startY + (endY - startY) * k);
+                    if (y != last)
+                    {
+                        last = y;
+                        Native.SetWindowPos(h, tray != IntPtr.Zero ? tray : Native.HWND_TOPMOST, x, y, 0, 0,
+                            Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+                    }
+                    if (t >= 1) break;
+                    if (DwmFlush() != 0) System.Threading.Thread.Sleep(8);
+                }
+                if (gen != _animGen) return;
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (gen != _animGen) return;
+                    _animating = false;
+                    if (opening)
+                    {
+                        if (_closing) return;
+                        MoveTo(_ty, false, false); // posição final, por cima de tudo
+                    }
+                    else if (_closing)
+                    {
+                        Hide();
+                        _closing = false;
+                        VM.Page = "main";
+                        _spaceCts?.Cancel();
+                        VisibilityToggled?.Invoke();
+                    }
+                }));
+            }) { IsBackground = true, Name = "Vitals.Slide", Priority = System.Threading.ThreadPriority.AboveNormal };
+            th.Start();
         }
 
-        void StopAnim()
+        static int CurrentY(IntPtr h) => GetWindowRect(h, out var r) ? r.Top : 0;
+
+        void MoveTo(int y, bool underTaskbar, bool async)
         {
-            CompositionTarget.Rendering -= OnAnimFrame;
-            _anim = null;
-            _offset = 0;
+            var h = new WindowInteropHelper(this).Handle;
+            IntPtr after = Native.HWND_TOPMOST;
+            if (underTaskbar)
+            {
+                var tray = Native.FindWindow("Shell_TrayWnd", null);
+                if (tray != IntPtr.Zero) after = tray;
+            }
+            Native.SetWindowPos(h, after, _tx, y, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | (async ? SWP_ASYNCWINDOWPOS : 0));
         }
 
-        void OnAnimFrame(object sender, EventArgs e)
-        {
-            if (_anim == null) return;
-            double t = Math.Min(1, _anim.Elapsed.TotalMilliseconds / _animMs);
-            if (_animOpening)
-            {
-                double k = 1 - Math.Pow(1 - t, 4);              // rápido no começo, freando no fim
-                _offset = (int)Math.Round(_slideFrom * (1 - k));
-            }
-            else
-            {
-                double k = t * t * t;                           // acelera para dentro da barra
-                _offset = (int)Math.Round(_slideFrom * k);
-            }
-            ApplyPos(t < 1);
-            if (t < 1) return;
-
-            StopAnim();
-            if (_animOpening)
-            {
-                ApplyPos(false); // por cima de tudo de novo
-            }
-            else if (_closing)
-            {
-                Hide();
-                _closing = false;
-                VM.Page = "main";
-                _spaceCts?.Cancel();
-                VisibilityToggled?.Invoke();
-            }
-        }
+        const uint SWP_ASYNCWINDOWPOS = 0x4000;
+        [DllImport("dwmapi.dll")] static extern int DwmFlush();
+        [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
+        [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hWnd, out RECT r);
 
         bool TaskbarOnTop()
         {
@@ -186,20 +224,40 @@ namespace Vitals
             _tx = x; _ty = y;
         }
 
-        // Durante a animação a janela fica logo abaixo da barra de tarefas,
-        // assim ela "sai de dentro" da barra em vez de passar por cima dela.
-        void ApplyPos(bool underTaskbar)
+        // ---------------- rolagem suave ----------------
+
+        ScrollViewer _wheelSv;
+        double _wheelTarget;
+        bool _wheelRunning;
+
+        void OnSmoothWheel(object sender, MouseWheelEventArgs e)
         {
-            var h = new WindowInteropHelper(this).Handle;
-            int y = _ty + _offset;
-            if (underTaskbar && y == _lastY) return; // nada mudou neste quadro
-            _lastY = y;
-            IntPtr after = Native.HWND_TOPMOST;
-            if (underTaskbar)
+            var sv = FindParent<ScrollViewer>(e.OriginalSource as DependencyObject);
+            if (sv == null || sv.ScrollableHeight <= 0) return;
+            e.Handled = true;
+            if (sv != _wheelSv || !_wheelRunning) { _wheelSv = sv; _wheelTarget = sv.VerticalOffset; }
+            _wheelTarget = Math.Max(0, Math.Min(sv.ScrollableHeight, _wheelTarget - e.Delta * 0.9));
+            if (!_wheelRunning)
             {
-                if (_tray != IntPtr.Zero) after = _tray;
+                _wheelRunning = true;
+                CompositionTarget.Rendering += OnWheelFrame;
             }
-            Native.SetWindowPos(h, after, _tx, y, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
+        }
+
+        void OnWheelFrame(object sender, EventArgs e)
+        {
+            var sv = _wheelSv;
+            if (sv == null) { StopWheel(); return; }
+            double cur = sv.VerticalOffset;
+            double diff = _wheelTarget - cur;
+            if (Math.Abs(diff) < 0.5) { sv.ScrollToVerticalOffset(_wheelTarget); StopWheel(); return; }
+            sv.ScrollToVerticalOffset(cur + diff * 0.22);   // anda uma fração a cada quadro: começa rápido e freia
+        }
+
+        void StopWheel()
+        {
+            _wheelRunning = false;
+            CompositionTarget.Rendering -= OnWheelFrame;
         }
 
         // ---------------- fundo acrílico (igual ao painel do Windows 11) ----------------
@@ -352,7 +410,7 @@ namespace Vitals
         void Reposition()
         {
             ComputeTarget();
-            ApplyPos(_anim != null);
+            if (!_animating) MoveTo(_ty, false, false);
         }
 
         // ---------------- configurações (engrenagem) ----------------
@@ -510,6 +568,7 @@ namespace Vitals
         // ---------------- o que está ocupando espaço ----------------
 
         System.Threading.CancellationTokenSource _spaceCts;
+        static readonly System.Collections.Generic.Dictionary<string, (System.Collections.Generic.List<SpaceCategory> Cats, DateTime At)> _spaceCache = new();
 
         void OnExploreDisk(object sender, RoutedEventArgs e)
         {
@@ -544,18 +603,27 @@ namespace Vitals
             SpaceScroll.ScrollToTop();
 
             System.Collections.Generic.List<SpaceCategory> cats = null;
+            string key = string.Join("", drives);
+            // Já mediu há pouco? Mostra na hora e só confere de novo por trás.
+            bool cached = _spaceCache.TryGetValue(key, out var prev) && (DateTime.Now - prev.At).TotalMinutes < 30;
+            if (cached)
+            {
+                status.Text = "Do maior para o menor:";
+                RenderSpace(rows, prev.Cats, used, true);
+            }
             try
             {
                 cats = await System.Threading.Tasks.Task.Run(() => DiskSpace.Plan(drives));
                 if (cts.IsCancellationRequested) return;
-                RenderSpace(rows, cats, used, false);
+                if (!cached) RenderSpace(rows, cats, used, false);
                 await System.Threading.Tasks.Task.Run(() => DiskSpace.Measure(cats, msg => Dispatcher.BeginInvoke(new Action(() =>
                 {
-                    if (cts.IsCancellationRequested) return;
+                    if (cts.IsCancellationRequested || cached) return;
                     status.Text = msg;
                     RenderSpace(rows, cats, used, false);
                 })), cts.Token));
                 if (cts.IsCancellationRequested) return;
+                _spaceCache[key] = (cats, DateTime.Now);
                 status.Text = "Pronto. Do maior para o menor:";
                 RenderSpace(rows, cats, used, true);
             }
