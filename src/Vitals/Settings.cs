@@ -11,6 +11,8 @@ namespace Vitals
         public List<string> Order { get; set; } = new List<string>();
         public bool AutoUpdate { get; set; } = true;      // procura e baixa versões novas sozinho
         public string LastRunVersion { get; set; }        // para avisar "Vitals atualizado"
+        public bool WatchStartup { get; set; } = true;    // avisa quando um programa novo abre com o Windows
+        public List<string> KnownStartup { get; set; }    // programas de inicialização já conhecidos
 
         static string Dir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Vitals");
         static string FilePath => Path.Combine(Dir, "settings.json");

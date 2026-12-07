@@ -4,6 +4,9 @@
 - Novo: botão "Por que o PC está lento?" no topo do painel. O Vitals observa o PC por alguns segundos e explica em português simples quem é o culpado do momento (um programa, a memória cheia, o disco no máximo, temperatura alta, pouco espaço no C: ou muitos dias sem reiniciar) e o que fazer.
 - Quando o culpado é um programa aberto, aparece um botão para fechar ele (funciona como clicar no X, então nada é perdido sem perguntar).
 - Reconhece o que o Windows faz sozinho, como o antivírus verificando arquivos, o Windows Update e a pesquisa do Windows, e avisa que é só esperar.
+- Novo card "Bateria" (só em notebook): carga, saúde da bateria (quanto ela já perdeu da capacidade original), capacidade em Wh e ciclos de carga.
+- Novo: vigia da inicialização. Quando um programa se coloca para abrir junto com o Windows, o Vitals avisa no canto da tela e você bloqueia na hora.
+- Novo: lista de todos os programas que abrem com o Windows, com um botão de liga/desliga para cada um (engrenagem > Programas que abrem com o Windows).
 
 ## 1.1.0
 - Novo: engrenagem ao lado do lápis, com as configurações do Vitals.

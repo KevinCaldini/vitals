@@ -103,7 +103,7 @@ namespace Vitals
             set
             {
                 Set(ref _page, value);
-                foreach (var n in new[] { nameof(MainVisibility), nameof(SettingsVisibility), nameof(NotesVisibility), nameof(DiagVisibility), nameof(BackVisibility), nameof(GearVisibility), nameof(HeaderText) }) Raise(n);
+                foreach (var n in new[] { nameof(MainVisibility), nameof(SettingsVisibility), nameof(NotesVisibility), nameof(DiagVisibility), nameof(StartupVisibility), nameof(BackVisibility), nameof(GearVisibility), nameof(HeaderText) }) Raise(n);
             }
         }
         static Visibility V(bool b) => b ? Visibility.Visible : Visibility.Collapsed;
@@ -111,10 +111,11 @@ namespace Vitals
         public Visibility SettingsVisibility => V(_page == "settings");
         public Visibility NotesVisibility => V(_page == "notes");
         public Visibility DiagVisibility => V(_page == "diag");
+        public Visibility StartupVisibility => V(_page == "startup");
         public Visibility BackVisibility => V(_page != "main");
         public Visibility GearVisibility => V(_page == "main" && !_edit);
 
-        public string HeaderText => _page == "settings" ? "Configurações" : _page == "notes" ? "Notas de atualização" : _page == "diag" ? "Por que o PC está lento?" : _edit ? "Organizar cards" : "Desempenho";
+        public string HeaderText => _page == "settings" ? "Configurações" : _page == "notes" ? "Notas de atualização" : _page == "diag" ? "Por que o PC está lento?" : _page == "startup" ? "Abrem com o Windows" : _edit ? "Organizar cards" : "Desempenho";
         public Geometry EditIcon => Icons.Get(_edit ? "check" : "pencil");
         public string EditTooltip => _edit ? "Concluir" : "Editar a posição dos cards";
 
@@ -179,6 +180,7 @@ namespace Vitals
             ["ssd"] = "M5,2.5 H15 A1.5,1.5 0 0 1 16.5,4 V16 A1.5,1.5 0 0 1 15,17.5 H5 A1.5,1.5 0 0 1 3.5,16 V4 A1.5,1.5 0 0 1 5,2.5 Z M7,6 H13 M7,14.5 H9.5",
             ["hdd"] = "M5,2.5 H15 A1.5,1.5 0 0 1 16.5,4 V16 A1.5,1.5 0 0 1 15,17.5 H5 A1.5,1.5 0 0 1 3.5,16 V4 A1.5,1.5 0 0 1 5,2.5 Z M10,8.5 m-4,0 a4,4 0 1 0 8,0 a4,4 0 1 0 -8,0 M10,8.5 L12.8,13.8 M6.5,15 H7.5",
             ["board"] = "M3,3 H17 V17 H3 Z M5.5,5.5 H10 V10 H5.5 Z M12.5,5.5 H14.5 V12 H12.5 Z M5.5,12.5 H10 M5.5,14.5 H10 M12.5,14.5 H14.5",
+            ["battery"] = "M2.5,6 H15.5 A1,1 0 0 1 16.5,7 V13 A1,1 0 0 1 15.5,14 H2.5 A1,1 0 0 1 1.5,13 V7 A1,1 0 0 1 2.5,6 Z M16.5,8.5 H18 V11.5 H16.5 M4,8.5 H10 V11.5 H4 Z",
             ["pencil"] = "M13.2,3.3 A1.8,1.8 0 0 1 15.8,3.3 L16.7,4.2 A1.8,1.8 0 0 1 16.7,6.8 L7,16.5 L3,17 L3.5,13 Z M11.5,5 L15,8.5",
             ["check"] = "M3.5,10.5 L8,15 L16.5,5.5",
             ["gauge"] = "M4.2,15.3 A7.5,7.5 0 1 1 15.8,15.3 M10,11.5 L13.2,7.2",

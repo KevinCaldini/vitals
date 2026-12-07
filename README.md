@@ -14,10 +14,13 @@ O Vitals fica como um ícone de medidor ao lado do relógio. Clicando nele, abre
 | Memória RAM | quanto está em uso, livre, velocidade e módulos |
 | Placa de vídeo | uso, temperatura, fan e memória de vídeo |
 | SSD / NVMe / Disco Rígido | espaço usado, temperatura, atividade e unidades (C:, D:...) |
+| Bateria (só notebook) | carga, saúde da bateria, capacidade e ciclos |
 
 Os números se atualizam a cada segundo enquanto o painel está aberto.
 
-No topo do painel, o botão **Por que o PC está lento?** observa o PC por alguns segundos e explica em português simples o culpado do momento (um programa, memória cheia, disco no máximo, temperatura, pouco espaço no C:...) e o que fazer. O lápis no canto muda a ordem dos cards e a engrenagem abre as configurações.
+No topo do painel, o botão **Por que o PC está lento?** observa o PC por alguns segundos e explica em português simples o culpado do momento (um programa, memória cheia, disco no máximo, temperatura, pouco espaço no C:...) e o que fazer.
+
+O **vigia da inicialização** avisa quando um programa novo se coloca para abrir junto com o Windows, e deixa bloquear na hora. Na engrenagem dá para ver e desligar todos os programas que abrem com o Windows. O lápis no canto muda a ordem dos cards e a engrenagem abre as configurações.
 
 ## Baixar
 

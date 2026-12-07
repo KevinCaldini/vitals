@@ -30,6 +30,8 @@ namespace Vitals
         DateTime _disksReadAt = DateTime.MinValue;
         RamStatic _ram;
         string _boardName;
+        double? _batDesigned, _batFull; int? _batCycles;
+        DateTime _batReadAt = DateTime.MinValue;
 
         sealed class DiskStatic
         {
@@ -323,6 +325,39 @@ namespace Vitals
             snap.CpuLoad = cpuLoad; snap.CpuTemp = cpuTemp; snap.GpuLoad = gpuLoad; snap.GpuTemp = gpuTemp;
             snap.RamPct = ramPct; snap.RamTotalGb = total / (1024.0 * 1024 * 1024);
 
+            // ---------- Bateria (só notebook) ----------
+            try
+            {
+                var ps = System.Windows.Forms.SystemInformation.PowerStatus;
+                bool hasBattery = (ps.BatteryChargeStatus & System.Windows.Forms.BatteryChargeStatus.NoSystemBattery) == 0
+                                  && ps.BatteryChargeStatus != System.Windows.Forms.BatteryChargeStatus.Unknown;
+                if (hasBattery)
+                {
+                    if ((DateTime.Now - _batReadAt).TotalSeconds > 60) { ReadBatteryStatic(); _batReadAt = DateTime.Now; }
+                    double charge = Math.Clamp(ps.BatteryLifePercent * 100, 0, 100);
+                    bool plugged = ps.PowerLineStatus == System.Windows.Forms.PowerLineStatus.Online;
+                    bool charging = (ps.BatteryChargeStatus & System.Windows.Forms.BatteryChargeStatus.Charging) != 0;
+                    var bat = new ItemData
+                    {
+                        Key = "battery",
+                        Icon = "battery",
+                        Title = "Bateria",
+                        Model = charging ? "Carregando" : plugged ? "Na tomada" : "Usando a bateria",
+                        BarLabel = "Carga",
+                        BarValue = Pct(charge),
+                        BarPercent = charge,
+                    };
+                    double? health = _batDesigned > 0 && _batFull > 0 ? Math.Min(100, _batFull.Value / _batDesigned.Value * 100) : (double?)null;
+                    bat.Stats.Add(new StatData("Saúde", health.HasValue ? Pct(health.Value) : "—", !health.HasValue ? 0 : health < 60 ? 2 : health < 80 ? 1 : 0));
+                    bat.Stats.Add(new StatData("Capacidade", _batFull > 0 && _batDesigned > 0
+                        ? (_batFull.Value / 1000).ToString("0.#", Br) + " de " + (_batDesigned.Value / 1000).ToString("0.#", Br) + " Wh" : "—"));
+                    bat.Stats.Add(new StatData("Ciclos", _batCycles > 0 ? _batCycles.Value.ToString("#,0", Br) : "—"));
+                    snap.Items.Add(bat);
+                    snap.BatteryHealth = health;
+                }
+            }
+            catch { }
+
             // ---------- Aviso ----------
             if (!cpuTemp.HasValue)
             {
@@ -500,6 +535,30 @@ namespace Vitals
                 .ThenBy(d => d.Letters.Contains('C') ? 0 : 1)
                 .ThenBy(d => d.Number)
                 .ToList();
+        }
+
+        // Capacidade original (de fábrica), capacidade cheia de hoje e ciclos de carga. Valores em mWh.
+        void ReadBatteryStatic()
+        {
+            try
+            {
+                var scope = new ManagementScope(@"\\.\root\WMI");
+                double sumDesigned = 0, sumFull = 0; int cycles = 0;
+                using (var s = new ManagementObjectSearcher(scope, new ObjectQuery("SELECT DesignedCapacity FROM BatteryStaticData")))
+                    foreach (ManagementObject o in s.Get()) using (o) sumDesigned += ToU64(o["DesignedCapacity"]);
+                using (var s = new ManagementObjectSearcher(scope, new ObjectQuery("SELECT FullChargedCapacity FROM BatteryFullChargedCapacity")))
+                    foreach (ManagementObject o in s.Get()) using (o) sumFull += ToU64(o["FullChargedCapacity"]);
+                try
+                {
+                    using var s = new ManagementObjectSearcher(scope, new ObjectQuery("SELECT CycleCount FROM BatteryCycleCount"));
+                    foreach (ManagementObject o in s.Get()) using (o) cycles += (int)ToU64(o["CycleCount"]);
+                }
+                catch { }
+                _batDesigned = sumDesigned > 0 ? sumDesigned : null;
+                _batFull = sumFull > 0 ? sumFull : null;
+                _batCycles = cycles > 0 ? cycles : null;
+            }
+            catch { }
         }
 
         static ulong ToU64(object o)

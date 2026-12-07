@@ -32,6 +32,7 @@ namespace Vitals
         // números "crus" para o diagnóstico "Por que o PC está lento?"
         public double? CpuLoad, CpuTemp, GpuLoad, GpuTemp, RamPct;
         public double RamTotalGb;
+        public double? BatteryHealth;
         public List<DiskMetric> Disks = new List<DiskMetric>();
     }
 

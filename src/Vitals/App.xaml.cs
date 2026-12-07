@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -97,6 +98,7 @@ namespace Vitals
             promoteTimer.Start();
 
             SetupUpdates();
+            SetupStartupWatch();
 
             if (show) Dispatcher.BeginInvoke(new Action(() => _flyout.ShowFlyout()), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         }
@@ -125,8 +127,12 @@ namespace Vitals
                 if (_flyout.IsOpen && _flyout.SettingsOpen) _flyout.ShowReady(info);
                 ShowBalloon($"Vitals {info.Version} está pronto", "Clique aqui para atualizar. Leva poucos segundos e o Vitals abre de novo sozinho.", true);
             }));
-            _tray.BalloonTipClicked += (s, e) => { if (_updateBalloon) InstallUpdate(); };
-            _tray.BalloonTipClosed += (s, e) => _updateBalloon = false;
+            _tray.BalloonTipClicked += (s, e) =>
+            {
+                if (_updateBalloon) InstallUpdate();
+                else if (_startupBalloon) { _flyout.OpenStartupPage(PendingStartup); }
+            };
+            _tray.BalloonTipClosed += (s, e) => { _updateBalloon = false; _startupBalloon = false; };
             // primeira verificação alguns segundos depois de abrir, depois a cada 6 horas
             _updateTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
             _updateTimer.Tick += async (s, e) =>
@@ -137,9 +143,36 @@ namespace Vitals
             _updateTimer.Start();
         }
 
+        // ---------------- vigia da inicialização ----------------
+
+        bool _startupBalloon;
+        public static List<StartupEntry> PendingStartup { get; } = new List<StartupEntry>();
+        System.Windows.Threading.DispatcherTimer _startupTimer;
+
+        void SetupStartupWatch()
+        {
+            _startupTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
+            _startupTimer.Tick += async (s, e) =>
+            {
+                _startupTimer.Interval = TimeSpan.FromSeconds(15);
+                if (!Settings.Current.WatchStartup) { if (Settings.Current.KnownStartup != null) { Settings.Current.KnownStartup = null; Settings.Current.Save(); } return; }
+                List<StartupEntry> fresh;
+                try { fresh = await System.Threading.Tasks.Task.Run(StartupWatcher.CheckForNew); } catch { return; }
+                if (fresh.Count == 0) return;
+                foreach (var f in fresh) if (!PendingStartup.Any(p => p.Id == f.Id)) PendingStartup.Add(f);
+                string names = fresh.Count == 1 ? fresh[0].Friendly : $"{fresh[0].Friendly} e mais {fresh.Count - 1}";
+                ShowBalloon("Programa novo abrindo com o Windows",
+                    $"{names} se colocou para abrir junto com o Windows. Clique aqui para bloquear ou deixar.", false);
+                _startupBalloon = true;
+                if (_flyout.IsOpen && _flyout.StartupOpen) _flyout.OpenStartupPage(PendingStartup);
+            };
+            _startupTimer.Start();
+        }
+
         void ShowBalloon(string title, string text, bool update)
         {
             _updateBalloon = update;
+            _startupBalloon = false;
             try { _tray.ShowBalloonTip(8000, title, text, Forms.ToolTipIcon.None); } catch { }
         }
 

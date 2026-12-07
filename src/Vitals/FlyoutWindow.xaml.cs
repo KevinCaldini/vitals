@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -227,13 +228,14 @@ namespace Vitals
         void OnSettings(object sender, RoutedEventArgs e)
         {
             AutoUpdate.IsChecked = Settings.Current.AutoUpdate;
+            WatchStartup.IsChecked = Settings.Current.WatchStartup;
             VersionText.Text = "Vitals " + Updater.CurrentText;
             if (Updater.Ready != null) ShowReady(Updater.Ready);
             else if (!_checking) { UpdateStatus.Text = "Veja se tem uma versão nova do Vitals."; UpdateButton.Content = "Procurar atualizações"; UpdateButton.Style = (Style)FindResource("Pill"); }
             VM.Page = "settings";
         }
 
-        void OnBack(object sender, RoutedEventArgs e) => VM.Page = VM.Page == "notes" ? "settings" : "main";
+        void OnBack(object sender, RoutedEventArgs e) => VM.Page = VM.Page == "notes" || (VM.Page == "startup" && _startupFromSettings) ? "settings" : "main";
 
         async void OnCheckUpdates(object sender, RoutedEventArgs e)
         {
@@ -314,6 +316,104 @@ namespace Vitals
             }
             VM.Page = "notes";
         }
+
+        // ---------------- programas que abrem com o Windows ----------------
+
+        bool _startupFromSettings;
+        public bool StartupOpen => VM.Page == "startup";
+
+        void OnWatchStartup(object sender, RoutedEventArgs e)
+        {
+            Settings.Current.WatchStartup = WatchStartup.IsChecked == true;
+            Settings.Current.Save();
+        }
+
+        void OnShowStartup(object sender, RoutedEventArgs e)
+        {
+            _startupFromSettings = true;
+            OpenStartupPage(App.PendingStartup);
+        }
+
+        public async void OpenStartupPage(System.Collections.Generic.List<StartupEntry> pending)
+        {
+            if (!IsOpen) ShowFlyout();
+            if (VM.EditMode) EndEdit();
+            if (VM.Page != "settings" && VM.Page != "startup") _startupFromSettings = false;
+            VM.Page = "startup";
+            StartupList.Children.Clear();
+            StartupList.Children.Add(new TextBlock { Text = "Lendo a lista...", Foreground = Gray(0xA8), Margin = new Thickness(6, 4, 6, 12) });
+            System.Collections.Generic.List<StartupEntry> all;
+            try { all = await System.Threading.Tasks.Task.Run(StartupWatcher.ReadAll); }
+            catch { all = new System.Collections.Generic.List<StartupEntry>(); }
+            if (VM.Page != "startup") return;
+            StartupList.Children.Clear();
+            pending.RemoveAll(p => !all.Any(a => a.Id == p.Id && a.Enabled));
+            if (pending.Count > 0)
+            {
+                StartupList.Children.Add(Section("Novos"));
+                foreach (var p in pending.ToList())
+                    StartupList.Children.Add(NewEntryCard(all.First(a => a.Id == p.Id), pending));
+            }
+            StartupList.Children.Add(Section(pending.Count > 0 ? "Todos" : "Desligue o que não precisa abrir sozinho"));
+            if (all.Count == 0)
+                StartupList.Children.Add(new TextBlock { Text = "Nenhum programa abre junto com o Windows.", Foreground = Gray(0xA8), Margin = new Thickness(6, 0, 6, 8) });
+            foreach (var entry in all) StartupList.Children.Add(EntryRow(entry, pending));
+            StartupList.Children.Add(new TextBlock { Text = "Bloquear não apaga nada: o programa só deixa de abrir sozinho. Dá para ligar de novo aqui ou no Gerenciador de Tarefas.", TextWrapping = TextWrapping.Wrap, Foreground = Gray(0x8C), FontSize = 11, Margin = new Thickness(6, 4, 6, 0) });
+            StartupScroll.ScrollToTop();
+        }
+
+        UIElement EntryRow(StartupEntry entry, System.Collections.Generic.List<StartupEntry> pending)
+        {
+            var g = new Grid();
+            g.ColumnDefinitions.Add(new ColumnDefinition());
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var sp = new StackPanel { Margin = new Thickness(0, 0, 12, 0) };
+            sp.Children.Add(new TextBlock { Text = entry.Friendly, FontSize = 13, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = entry.Command });
+            var status = new TextBlock { Foreground = Gray(0xA8), FontSize = 11.5, Margin = new Thickness(0, 3, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
+            void Refresh() => status.Text = (entry.Enabled ? "Abre com o Windows" : "Bloqueado") + " · " + entry.Where;
+            Refresh();
+            sp.Children.Add(status);
+            g.Children.Add(sp);
+            var sw = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = entry.Enabled, VerticalAlignment = VerticalAlignment.Center };
+            sw.Click += (s, e) =>
+            {
+                bool want = sw.IsChecked == true;
+                if (!StartupWatcher.SetEnabled(entry, want)) sw.IsChecked = !want;
+                Refresh();
+                pending.RemoveAll(x => x.Id == entry.Id);
+            };
+            Grid.SetColumn(sw, 1);
+            g.Children.Add(sw);
+            return Card(g, null);
+        }
+
+        UIElement NewEntryCard(StartupEntry entry, System.Collections.Generic.List<StartupEntry> pending)
+        {
+            var sp = new StackPanel();
+            sp.Children.Add(new TextBlock { Text = entry.Friendly, FontSize = 13, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+            sp.Children.Add(new TextBlock { Text = "Se colocou para abrir junto com o Windows. Se você não instalou nada agora ou não conhece, bloqueie.", TextWrapping = TextWrapping.Wrap, Foreground = Gray(0xC8), FontSize = 12, Margin = new Thickness(0, 4, 0, 0) });
+            sp.Children.Add(new TextBlock { Text = entry.Command, TextWrapping = TextWrapping.Wrap, Foreground = Gray(0x8C), FontSize = 10.5, Margin = new Thickness(0, 4, 0, 0) });
+            var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
+            var block = new Button { Content = "Bloquear", Style = (Style)FindResource("AccentPill"), Margin = new Thickness(0, 0, 8, 0) };
+            var keep = new Button { Content = "Deixar abrir", Style = (Style)FindResource("Pill") };
+            block.Click += (s, e) => { StartupWatcher.SetEnabled(entry, false); pending.RemoveAll(x => x.Id == entry.Id); OpenStartupPage(pending); };
+            keep.Click += (s, e) => { pending.RemoveAll(x => x.Id == entry.Id); OpenStartupPage(pending); };
+            buttons.Children.Add(block);
+            buttons.Children.Add(keep);
+            sp.Children.Add(buttons);
+            return Card(sp, Accent);
+        }
+
+        static Brush Gray(byte v) => new SolidColorBrush(Color.FromRgb(v, v, v));
+
+        static UIElement Section(string text) => new TextBlock { Text = text, FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Gray(0xA8), Margin = new Thickness(6, 4, 0, 8) };
+
+        static Border Card(UIElement child, Brush border) => new Border
+        {
+            CornerRadius = new CornerRadius(6), Background = new SolidColorBrush(Color.FromRgb(0x32, 0x32, 0x32)),
+            BorderBrush = border ?? new SolidColorBrush(Color.FromRgb(0x38, 0x38, 0x38)), BorderThickness = new Thickness(1),
+            Padding = new Thickness(14, 11, 14, 12), Margin = new Thickness(0, 0, 0, 6), Child = child,
+        };
 
         // ---------------- por que o PC está lento? ----------------
 

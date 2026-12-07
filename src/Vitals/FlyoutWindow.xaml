@@ -415,6 +415,27 @@
                                 <Button Grid.Column="1" Content="Ver" Click="OnShowNotes" Style="{StaticResource Pill}" MinWidth="64"/>
                             </Grid>
                         </Border>
+                        <TextBlock Text="Inicialização do Windows" FontSize="12" FontWeight="SemiBold" Foreground="#A8A8A8" Margin="6,12,0,8"/>
+                        <Border CornerRadius="6" Background="#323232" BorderBrush="#383838" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,12,0">
+                                    <TextBlock Text="Avisar sobre programas novos" FontSize="13" FontWeight="SemiBold"/>
+                                    <TextBlock Text="Quando um programa se colocar para abrir junto com o Windows, o Vitals avisa no canto da tela e você bloqueia na hora." TextWrapping="Wrap" Foreground="#A8A8A8" FontSize="11.5" Margin="0,3,0,0"/>
+                                </StackPanel>
+                                <CheckBox Grid.Column="1" x:Name="WatchStartup" Style="{StaticResource Switch}" VerticalAlignment="Center" Click="OnWatchStartup"/>
+                            </Grid>
+                        </Border>
+                        <Border CornerRadius="6" Background="#323232" BorderBrush="#383838" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,12,0">
+                                    <TextBlock Text="Programas que abrem com o Windows" FontSize="13" FontWeight="SemiBold"/>
+                                    <TextBlock Text="Veja todos e ligue ou desligue cada um." TextWrapping="Wrap" Foreground="#A8A8A8" FontSize="11.5" Margin="0,3,0,0"/>
+                                </StackPanel>
+                                <Button Grid.Column="1" Content="Ver" Click="OnShowStartup" Style="{StaticResource Pill}" MinWidth="64"/>
+                            </Grid>
+                        </Border>
                         <TextBlock Text="Sobre" FontSize="12" FontWeight="SemiBold" Foreground="#A8A8A8" Margin="6,12,0,8"/>
                         <Border CornerRadius="6" Background="#323232" BorderBrush="#383838" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
                             <Grid>
@@ -439,6 +460,12 @@
                             <Button Content="Gerenciador de Tarefas" Click="OnTaskManager" Style="{StaticResource Pill}" HorizontalAlignment="Right"/>
                         </Grid>
                     </StackPanel>
+                </ScrollViewer>
+
+                <!-- programas que abrem com o Windows -->
+                <ScrollViewer Grid.Row="1" x:Name="StartupScroll" Style="{StaticResource OverlayScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
+                              Visibility="{Binding StartupVisibility}">
+                    <StackPanel x:Name="StartupList" Margin="12,0,12,12"/>
                 </ScrollViewer>
 
                 <!-- notas de atualização -->
