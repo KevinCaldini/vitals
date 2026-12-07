@@ -196,17 +196,39 @@ namespace Vitals
 
         static void HideNow(IntPtr me) => SetWindowPos(me, IntPtr.Zero, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_HIDEWINDOW | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER);
 
+        // Programa em tela cheia (jogo, vídeo, apresentação)? Pergunta ao próprio Windows.
+        // Os painéis do Windows (volume, internet, Iniciar, pesquisa) também cobrem a tela
+        // inteira por baixo dos panos, então janelas do próprio Windows não contam.
+        static readonly string[] ShellProcs = { "explorer", "ShellExperienceHost", "StartMenuExperienceHost", "SearchHost", "SearchApp", "TextInputHost", "ShellHost", "LockApp", "Widgets", "WidgetBoard" };
+
         static bool FullscreenAppOn(System.Drawing.Rectangle screen)
         {
+            try
+            {
+                if (SHQueryUserNotificationState(out int st) == 0 && (st == 3 || st == 4)) return true; // D3D em tela cheia / apresentação
+            }
+            catch { }
             var fg = GetForegroundWindow();
             if (fg == IntPtr.Zero) return false;
             var cls = new StringBuilder(64);
             GetClassName(fg, cls, cls.Capacity);
             var c = cls.ToString();
-            if (c == "Progman" || c == "WorkerW" || c == "Shell_TrayWnd") return false;
+            if (c == "Progman" || c == "WorkerW" || c == "Shell_TrayWnd" || c == "Shell_SecondaryTrayWnd"
+                || c == "Windows.UI.Core.CoreWindow" || c.StartsWith("ControlCenter") || c.Contains("XamlExplorerHost")) return false;
             if (!GetWindowRect(fg, out var r)) return false;
-            return r.Left <= screen.Left && r.Top <= screen.Top && r.Right >= screen.Right && r.Bottom >= screen.Bottom;
+            if (!(r.Left <= screen.Left && r.Top <= screen.Top && r.Right >= screen.Right && r.Bottom >= screen.Bottom)) return false;
+            try
+            {
+                GetWindowThreadProcessId(fg, out uint pid);
+                using var p = System.Diagnostics.Process.GetProcessById((int)pid);
+                if (ShellProcs.Any(n => string.Equals(n, p.ProcessName, StringComparison.OrdinalIgnoreCase))) return false;
+            }
+            catch { }
+            return true;
         }
+
+        [DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int state);
+        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
 
         // ---------------- Win32 ----------------
         delegate void WinEventDelegate(IntPtr hWinEventHook, uint eventType, IntPtr hwnd, int idObject, int idChild, uint dwEventThread, uint dwmsEventTime);

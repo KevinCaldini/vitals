@@ -161,7 +161,7 @@ namespace Vitals
                     if (opening)
                     {
                         if (_closing) return;
-                        MoveTo(_ty, false, false); // posição final, por cima de tudo
+                        MoveTo(_ty, true, false); // fica logo abaixo da barra: a sombra não escurece a barra de tarefas
                     }
                     else if (_closing)
                     {
@@ -410,7 +410,7 @@ namespace Vitals
         void Reposition()
         {
             ComputeTarget();
-            if (!_animating) MoveTo(_ty, false, false);
+            if (!_animating) MoveTo(_ty, true, false);
         }
 
         // ---------------- configurações (engrenagem) ----------------
