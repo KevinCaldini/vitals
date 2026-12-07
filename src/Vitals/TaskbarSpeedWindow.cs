@@ -15,7 +15,7 @@ namespace Vitals
     /// Contador de download/upload desenhado em cima da barra de tarefas, logo à esquerda dos ícones perto do relógio.
     /// Os cliques passam direto para a barra (a janela é "transparente" para o mouse).
     /// </summary>
-    public sealed class TaskbarSpeedWindow : Window
+    public sealed class TaskbarSpeedWindow : Window, ISpeedOverlay
     {
         readonly NetSpeed _net = new NetSpeed();
         readonly TextBlock _down = new TextBlock(), _up = new TextBlock();
@@ -166,6 +166,8 @@ namespace Vitals
         /// Pega os botões da barra de tarefas no lado direito e anda da direita para a esquerda
         /// enquanto estiverem colados uns nos outros; o último desse grupo é a setinha.
         /// </summary>
+        public static int FindTrayLeftPublic(IntPtr bar, int l, int t, int r, int b) => FindTrayLeft(bar, new RECT { Left = l, Top = t, Right = r, Bottom = b });
+
         static int FindTrayLeft(IntPtr bar, RECT br)
         {
             var root = System.Windows.Automation.AutomationElement.FromHandle(bar);

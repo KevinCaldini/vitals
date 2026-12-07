@@ -148,14 +148,21 @@ namespace Vitals
 
         // ---------------- velocidade da internet na barra de tarefas ----------------
 
-        TaskbarSpeedWindow _speed;
+        ISpeedOverlay _speed;
 
         public void ApplyNetSpeed()
         {
             if (Settings.Current.ShowNetSpeed)
             {
-                _speed ??= new TaskbarSpeedWindow();
-                _speed.Start();
+                if (_speed == null)
+                {
+                    // Primeiro tenta colocar o contador dentro da própria barra de tarefas.
+                    // Se o Windows não deixar, usa a janelinha por cima da barra.
+                    var child = new TaskbarSpeedChild();
+                    if (child.TryStart()) _speed = child;
+                    else { _speed = new TaskbarSpeedWindow(); _speed.Start(); }
+                }
+                else _speed.Start();
             }
             else _speed?.Stop();
         }
