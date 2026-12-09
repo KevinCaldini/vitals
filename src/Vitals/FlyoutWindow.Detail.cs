@@ -114,14 +114,18 @@ namespace Vitals
                 int tracked = m.TrackedDays(monthStart, today);
                 int dim = DateTime.DaysInMonth(today.Year, today.Month);
                 rLabel = "Previsão do mês";
-                if (tracked >= 2)
+                // previsão: o que gastou desde a primeira medição do mês, esticado até o fim do mês
+                var first = m.FirstData(monthStart);
+                double elapsedH = first.HasValue ? (DateTime.Now - first.Value).TotalHours : 0;
+                if (elapsedH >= 1)
                 {
-                    double perDay = cost / tracked;
-                    double proj = cost + perDay * (dim - today.Day + (1 - DateTime.Now.TimeOfDay.TotalDays));
+                    var monthEnd = monthStart.AddMonths(1);
+                    double fullH = (monthEnd - first.Value).TotalHours;
+                    double proj = cost / elapsedH * fullH;
                     rValue = "≈ " + EnergyMeter.Money(Math.Round(proj));
                     var lastStart = monthStart.AddMonths(-1);
                     var lastEnd = monthStart.AddDays(-1);
-                    if (m.TrackedDays(lastStart, lastEnd) >= 20)
+                    if (tracked >= 3 && m.TrackedDays(lastStart, lastEnd) >= 20)
                     {
                         double last = m.SumWh(lastStart, lastEnd) / 1000 * price;
                         double diff = Math.Round(proj - last);
@@ -132,8 +136,13 @@ namespace Vitals
                             rSubBrush = new SolidColorBrush(diff < 0 ? Color.FromRgb(0x6C, 0xCB, 0x5F) : Color.FromRgb(0xFF, 0xB0, 0x4C));
                         }
                     }
+                    else if (tracked < 3) rSub = "Fica mais certa com os dias";
                 }
-                else rValue = "medindo...";
+                else
+                {
+                    rValue = "—";
+                    rSub = "Sai depois de 1 hora medindo";
+                }
             }
 
             var head = new Grid();
@@ -263,9 +272,8 @@ namespace Vitals
             right.Children.Add(new TextBlock { Text = Math.Round(a.Wh / total * 100).ToString("0") + "%", FontSize = 11, Foreground = Gray(0xA8), HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 1, 0, 0) });
             Grid.SetColumn(right, 2);
             g.Children.Add(right);
-            var row = new Border { CornerRadius = new CornerRadius(5), Padding = new Thickness(10, 8, 10, 8), Background = Brushes.Transparent, Child = g };
-            row.MouseEnter += (s, e) => row.Background = new SolidColorBrush(Color.FromArgb(0x0F, 0xFF, 0xFF, 0xFF));
-            row.MouseLeave += (s, e) => row.Background = Brushes.Transparent;
+            var row = new Border { CornerRadius = new CornerRadius(5), Padding = new Thickness(10, 8, 10, 8), Child = g };
+            SmoothHover(row, 0x0F);
             return row;
         }
 
@@ -388,11 +396,9 @@ namespace Vitals
                 var v = new TextBlock { Text = EnergyMeter.Money(d.Final), FontSize = 12, Foreground = Gray(0xA8), VerticalAlignment = VerticalAlignment.Center };
                 Grid.SetColumn(v, 2); g.Children.Add(v);
                 bool sel = d.Id == st.EnergyDistributor;
-                var row = new Border { CornerRadius = new CornerRadius(4), Padding = new Thickness(8, 6, 8, 7), Cursor = Cursors.Hand, Child = g,
-                    Background = sel ? new SolidColorBrush(Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF)) : Brushes.Transparent };
-                if (sel) n.FontWeight = FontWeights.SemiBold;
-                row.MouseEnter += (s, e) => { if (!sel) row.Background = new SolidColorBrush(Color.FromArgb(0x0F, 0xFF, 0xFF, 0xFF)); };
-                row.MouseLeave += (s, e) => { if (!sel) row.Background = Brushes.Transparent; };
+                var row = new Border { CornerRadius = new CornerRadius(4), Padding = new Thickness(8, 6, 8, 7), Cursor = Cursors.Hand, Child = g };
+                if (sel) { n.FontWeight = FontWeights.SemiBold; row.Background = new SolidColorBrush(Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF)); }
+                else SmoothHover(row, 0x0F);
                 var id = d.Id;
                 row.MouseLeftButtonUp += (s, e) =>
                 {
@@ -439,14 +445,14 @@ namespace Vitals
             var bsp = new StackPanel();
             bsp.Children.Add(new TextBlock { Text = "Bandeira tarifária", FontSize = 13, FontWeight = FontWeights.SemiBold });
             bsp.Children.Add(new TextBlock { Text = "Taxa extra da conta neste mês.", FontSize = 11.5, Foreground = Gray(0xA8), Margin = new Thickness(0, 3, 0, 8), TextWrapping = TextWrapping.Wrap });
-            var flags = new UniformGrid { Columns = 4 };
+            var flags = new UniformGrid { Columns = 2 };
             Color[] dots = { Color.FromRgb(0x6C, 0xCB, 0x5F), Color.FromRgb(0xFF, 0xC8, 0x57), Color.FromRgb(0xFF, 0x8A, 0x65), Color.FromRgb(0xFF, 0x5C, 0x5C) };
             for (int i = 0; i < 4; i++)
             {
                 int idx = i;
                 var content = new StackPanel { Orientation = Orientation.Horizontal };
                 content.Children.Add(new Ellipse { Width = 7, Height = 7, Fill = new SolidColorBrush(dots[i]), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 1, 5, 0) });
-                content.Children.Add(new TextBlock { Text = EnergyMeter.FlagNames[i] });
+                content.Children.Add(new TextBlock { Text = EnergyMeter.FlagNames[i], TextTrimming = TextTrimming.CharacterEllipsis });
                 var rb = new RadioButton { Content = content, Style = (Style)FindResource("SegItem"), IsChecked = st.EnergyFlag == i, GroupName = "flag" };
                 rb.Checked += (s, e) => { st.EnergyFlag = idx; st.Save(); RenderDetailData(); };
                 flags.Children.Add(rb);
@@ -482,7 +488,7 @@ namespace Vitals
         static object DropContent(string text)
         {
             var sp = new StackPanel { Orientation = Orientation.Horizontal };
-            sp.Children.Add(new TextBlock { Text = text });
+            sp.Children.Add(new TextBlock { Text = text, Foreground = Gray(0xF2) });
             sp.Children.Add(new Path { Data = Geometry.Parse("M3,6 L8,11 L13,6"), Stroke = Gray(0xC8), StrokeThickness = 1.4, Width = 9, Height = 9, Stretch = Stretch.Uniform, Margin = new Thickness(10, 1, 0, 0), VerticalAlignment = VerticalAlignment.Center, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round });
             return sp;
         }
@@ -611,7 +617,9 @@ namespace Vitals
                 var val = new TextBlock { Text = Math.Round(a.Pct) + "%", FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
                 Grid.SetColumn(val, 2);
                 g.Children.Add(val);
-                rows.Children.Add(new Border { Padding = new Thickness(10, 8, 10, 8), Child = g });
+                var prow = new Border { CornerRadius = new CornerRadius(5), Padding = new Thickness(10, 8, 10, 8), Child = g };
+                SmoothHover(prow, 0x0F);
+                rows.Children.Add(prow);
             }
             var rc = Card(rows, null);
             rc.Padding = new Thickness(4);
@@ -667,6 +675,18 @@ namespace Vitals
         }
 
         // ================= peças comuns =================
+
+        // fundo cinza que aparece e some devagar (como o hover do Windows 11)
+        static void SmoothHover(Border b, byte alpha)
+        {
+            var brush = new SolidColorBrush(Color.FromArgb(0, 0xFF, 0xFF, 0xFF));
+            b.Background = brush;
+            var ease = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut };
+            b.MouseEnter += (s, e) => brush.BeginAnimation(SolidColorBrush.ColorProperty,
+                new System.Windows.Media.Animation.ColorAnimation(Color.FromArgb(alpha, 0xFF, 0xFF, 0xFF), TimeSpan.FromMilliseconds(120)) { EasingFunction = ease });
+            b.MouseLeave += (s, e) => brush.BeginAnimation(SolidColorBrush.ColorProperty,
+                new System.Windows.Media.Animation.ColorAnimation(Color.FromArgb(0, 0xFF, 0xFF, 0xFF), TimeSpan.FromMilliseconds(260)) { EasingFunction = ease });
+        }
 
         static UIElement Stat(string label, string value)
         {

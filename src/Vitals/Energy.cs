@@ -399,6 +399,17 @@ namespace Vitals
             return s;
         }
 
+        // hora da primeira medição a partir de "from" (até hoje)
+        public DateTime? FirstData(DateTime from)
+        {
+            lock (_lock)
+                for (var d = from.Date; d <= DateTime.Today; d = d.AddDays(1))
+                    if (Data.Days.TryGetValue(d.ToString("yyyy-MM-dd"), out var x) && x.Hours != null)
+                        for (int h = 0; h < 24; h++)
+                            if (x.Hours[h] > 0) return d.AddHours(h);
+            return null;
+        }
+
         public int TrackedDays(DateTime from, DateTime to)
         {
             int n = 0;

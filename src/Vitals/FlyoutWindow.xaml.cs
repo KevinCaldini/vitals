@@ -65,7 +65,8 @@ namespace Vitals
             {
                 var scr = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(_anchor.X, _anchor.Y));
                 double sc = Native.GetMonitorScale(_anchor);
-                MaxHeight = scr.WorkingArea.Height / sc - 2 * Gap;
+                // no máximo 2/3 da altura da tela; o resto rola
+                MaxHeight = Math.Min(scr.WorkingArea.Height / sc - 2 * Gap, scr.Bounds.Height / sc * 2 / 3);
             }
             catch { }
             _closing = false;
