@@ -37,7 +37,7 @@ namespace Vitals
                 if (VM.Page == "main" && SizeToContent == SizeToContent.Height) _mainHeight = ActualHeight;
                 if (IsVisible) Reposition();
             };
-            vm.PropertyChanged += (s, e) => { if (e.PropertyName == nameof(FlyoutVM.Page)) MatchMainHeight(); };
+            vm.PropertyChanged += (s, e) => { if (e.PropertyName == nameof(FlyoutVM.Page)) { HideChartTip(true); MatchMainHeight(); } };
             Cards.PreviewMouseLeftButtonDown += Cards_PreviewMouseLeftButtonDown;
             Cards.PreviewMouseMove += Cards_PreviewMouseMove;
             Cards.PreviewMouseLeftButtonUp += Cards_PreviewMouseLeftButtonUp;
@@ -114,6 +114,7 @@ namespace Vitals
         public void HideFlyout()
         {
             if (!IsVisible || _closing) return;
+            HideChartTip(true);
             _closing = true;
             LastHidden = DateTime.Now;
             EndEdit();
@@ -250,6 +251,7 @@ namespace Vitals
             if (sv == null) return;
             e.Handled = true;
             LastWheel = DateTime.Now;
+            HideChartTip(true);
             if (sv != _wheelSv || !_wheelRunning) { _wheelSv = sv; _wheelTarget = _wheelPos = sv.VerticalOffset; }
             CacheContent(sv);
             // ~48 px por clique da roda (o mesmo passo do Windows com 3 linhas por clique)

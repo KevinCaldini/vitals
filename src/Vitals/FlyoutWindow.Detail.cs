@@ -45,12 +45,15 @@ namespace Vitals
             double every = _detailKey == "energy" ? 5 : 2;
             if ((DateTime.Now - _detailAt).TotalSeconds < every) return;
             if ((DateTime.Now - LastWheel).TotalSeconds < 1.5) return;   // não redesenha no meio da rolagem
+            if (_chartHover) return;                                      // nem com a dica do gráfico aberta
             RenderDetailData();
         }
 
         void RenderDetailData()
         {
             _detailAt = DateTime.Now;
+            _chartHover = false;
+            HideChartTip(true);
             DetailData.Children.Clear();
             try
             {
@@ -675,6 +678,104 @@ namespace Vitals
             }
         }
 
+        // ================= dica do gráfico (a mesma caixinha do Lumo) =================
+
+        System.Windows.Controls.Primitives.Popup _tip;
+        TextBlock _tipText;
+        Border _tipBox;
+        TranslateTransform _tipMove;
+        System.Windows.Threading.DispatcherTimer _tipTimer;
+        bool _chartHover;
+        const double TipGap = 6;
+
+        void EnsureTip()
+        {
+            if (_tip != null) return;
+            _tipText = new TextBlock { FontSize = 12, Foreground = Brushes.White, FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI") };
+            _tipMove = new TranslateTransform();
+            // igual à dica do Windows 11: grafite, sem borda, cantos levemente arredondados
+            _tipBox = new Border
+            {
+                Background = new SolidColorBrush(Color.FromRgb(0x2B, 0x2B, 0x2B)),
+                CornerRadius = new CornerRadius(4), Padding = new Thickness(8), Child = _tipText, Opacity = 0,
+                RenderTransform = _tipMove,
+            };
+            _tip = new System.Windows.Controls.Primitives.Popup
+            {
+                AllowsTransparency = true, Placement = System.Windows.Controls.Primitives.PlacementMode.Relative,
+                PlacementTarget = this, StaysOpen = true, IsHitTestVisible = false, Focusable = false, Child = _tipBox,
+            };
+            _tipTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(70) };
+            _tipTimer.Tick += (s, e) => { _tipTimer.Stop(); FadeTipOut(); };
+        }
+
+        static System.Windows.Media.Animation.DoubleAnimation TipEase(double to, double ms) =>
+            new System.Windows.Media.Animation.DoubleAnimation(to, TimeSpan.FromMilliseconds(ms)) { EasingFunction = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut } };
+
+        Size TipSize(string text)
+        {
+            var t = new TextBlock { Text = text, FontSize = _tipText.FontSize, FontFamily = _tipText.FontFamily };
+            var b = new Border { Padding = _tipBox.Padding, Child = t };
+            b.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            return b.DesiredSize;
+        }
+
+        // canto da caixinha, centralizada em cima da barra (relativo à janela)
+        (double x, double y) TipSpot(FrameworkElement bar, string text)
+        {
+            var sz = TipSize(text);
+            var p = bar.TranslatePoint(new Point(bar.ActualWidth / 2, 0), this);
+            double x = Math.Max(4, Math.Min(ActualWidth - sz.Width - 4, p.X - sz.Width / 2));
+            return (x, p.Y - TipGap - sz.Height);
+        }
+
+        void ShowChartTip(FrameworkElement bar, string text)
+        {
+            EnsureTip();
+            _tipTimer.Stop();
+            bool visible = _tip.IsOpen && _tipBox.Opacity > 0.05;
+            var (x, y) = TipSpot(bar, text);
+            if (!visible)
+            {
+                // aparece: sobe 4 px e acende
+                _tipText.Text = text;
+                _tip.BeginAnimation(System.Windows.Controls.Primitives.Popup.HorizontalOffsetProperty, null);
+                _tip.BeginAnimation(System.Windows.Controls.Primitives.Popup.VerticalOffsetProperty, null);
+                _tip.HorizontalOffset = x; _tip.VerticalOffset = y;
+                _tipBox.BeginAnimation(OpacityProperty, null); _tipBox.Opacity = 0;
+                _tipMove.Y = 4;
+                _tip.IsOpen = true;
+                _tipBox.BeginAnimation(OpacityProperty, TipEase(1, 170));
+                _tipMove.BeginAnimation(TranslateTransform.YProperty, TipEase(0, 200));
+                return;
+            }
+            // troca de barra: a caixinha desliza até a nova e o texto troca junto
+            _tipBox.BeginAnimation(OpacityProperty, TipEase(1, 100));
+            _tip.BeginAnimation(System.Windows.Controls.Primitives.Popup.HorizontalOffsetProperty, TipEase(x, 140));
+            _tip.BeginAnimation(System.Windows.Controls.Primitives.Popup.VerticalOffsetProperty, TipEase(y, 140));
+            _tipText.Text = text;
+        }
+
+        void FadeTipOut()
+        {
+            var a = TipEase(0, 140);
+            a.Completed += (s, e) => { if (_tipBox.Opacity < 0.05 && !_tipTimer.IsEnabled) _tip.IsOpen = false; };
+            _tipBox.BeginAnimation(OpacityProperty, a);
+        }
+
+        void HideChartTip(bool now)
+        {
+            if (_tip == null) return;
+            _tipTimer.Stop();
+            if (now)
+            {
+                _tipBox.BeginAnimation(OpacityProperty, null);
+                _tipBox.Opacity = 0;
+                _tip.IsOpen = false;
+            }
+            else _tipTimer.Start();
+        }
+
         // ================= peças comuns =================
 
         // fundo cinza que aparece e some devagar (como o hover do Windows 11)
@@ -709,26 +810,58 @@ namespace Vitals
         {
             double max = fixedMax ?? Math.Max(0.0001, bars.Where(b => b.V.HasValue).Select(b => b.V.Value).DefaultIfEmpty(0).Max());
             var grid = new Grid { Height = height, Margin = new Thickness(0, 14, 0, 0) };
+            var barEls = new List<FrameworkElement>();
+            // todas as barras com a mesma largura (em pixels inteiros), centralizadas na coluna
+            grid.SizeChanged += (s, e) =>
+            {
+                double w = Math.Max(2, Math.Floor(grid.ActualWidth / bars.Count - gap));
+                foreach (var el in barEls) el.Width = w;
+            };
             var labels = new Grid { Margin = new Thickness(0, 5, 0, 0) };
             for (int i = 0; i < bars.Count; i++)
             {
                 grid.ColumnDefinitions.Add(new ColumnDefinition());
                 labels.ColumnDefinitions.Add(new ColumnDefinition());
                 var b = bars[i];
-                double half = gap / 2;
                 if (b.V.HasValue)
                 {
                     double h = Math.Max(b.V.Value > 0 ? 2 : 0, Math.Min(1, b.V.Value / max) * height);
                     FrameworkElement el;
+                    SolidColorBrush fill = null;
                     if (b.Future)
                         el = new Rectangle { Height = h, Stroke = new SolidColorBrush(Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF)), StrokeThickness = 1, StrokeDashArray = new DoubleCollection { 3, 2 }, RadiusX = 2, RadiusY = 2 };
                     else
-                        el = new Border { Height = h, CornerRadius = new CornerRadius(2.5, 2.5, 1, 1), Background = b.Now ? Accent : new SolidColorBrush(Color.FromArgb(0x38, 0xFF, 0xFF, 0xFF)) };
+                    {
+                        fill = new SolidColorBrush(b.Now ? Color.FromRgb(0x4C, 0xC2, 0xFF) : Color.FromArgb(0x38, 0xFF, 0xFF, 0xFF));
+                        el = new Border { Height = h, CornerRadius = new CornerRadius(2.5, 2.5, 1, 1), Background = fill };
+                    }
                     el.VerticalAlignment = VerticalAlignment.Bottom;
-                    el.Margin = new Thickness(half, 0, half, 0);
-                    if (b.Tip != null) el.ToolTip = b.Tip;
+                    el.HorizontalAlignment = HorizontalAlignment.Center;
                     Grid.SetColumn(el, i);
                     grid.Children.Add(el);
+                    barEls.Add(el);
+                    if (b.Tip != null)
+                    {
+                        // área de passar o mouse: a coluna inteira, não só a barrinha
+                        var hit = new Border { Background = Brushes.Transparent };
+                        Grid.SetColumn(hit, i);
+                        grid.Children.Add(hit);
+                        var normal = fill?.Color ?? Colors.Transparent;
+                        var hover = Color.FromRgb(0x4C, 0xC2, 0xFF);
+                        string tip = b.Tip.Replace(": ", "  ·  ");
+                        hit.MouseEnter += (s, e) =>
+                        {
+                            _chartHover = true;
+                            fill?.BeginAnimation(SolidColorBrush.ColorProperty, new System.Windows.Media.Animation.ColorAnimation(hover, TimeSpan.FromMilliseconds(120)));
+                            ShowChartTip(el, tip);
+                        };
+                        hit.MouseLeave += (s, e) =>
+                        {
+                            _chartHover = false;
+                            fill?.BeginAnimation(SolidColorBrush.ColorProperty, new System.Windows.Media.Animation.ColorAnimation(normal, TimeSpan.FromMilliseconds(220)));
+                            HideChartTip(false);
+                        };
+                    }
                 }
                 if (!string.IsNullOrEmpty(b.Label))
                 {
