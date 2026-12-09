@@ -254,7 +254,7 @@ namespace Vitals
             CacheContent(sv);
             // ~48 px por clique da roda (o mesmo passo do Windows com 3 linhas por clique)
             double step = e.Delta / 120.0 * 16 * Math.Max(1, SystemParameters.WheelScrollLines);
-            _wheelTarget = Math.Max(0, Math.Min(sv.ScrollableHeight, _wheelTarget - step));
+            _wheelTarget = Math.Round(Math.Max(0, Math.Min(sv.ScrollableHeight, _wheelTarget - step)));
             if (!_wheelRunning)
             {
                 _wheelRunning = true;
@@ -273,14 +273,27 @@ namespace Vitals
             _wheelLastMs = now;
             _wheelTarget = Math.Min(_wheelTarget, sv.ScrollableHeight);
             double diff = _wheelTarget - _wheelPos;
-            if (Math.Abs(diff) < 0.3) { _wheelPos = _wheelTarget; sv.ScrollToVerticalOffset(_wheelPos); StopWheel(); return; }
+            if (Math.Abs(diff) < 0.05) { _wheelPos = _wheelTarget; Place(sv, _wheelPos); StopWheel(); return; }
             // aproxima ~ 63% do caminho a cada 90 ms (desaceleração exponencial)
             _wheelPos += diff * (1 - Math.Exp(-dt / 90.0));
-            sv.ScrollToVerticalOffset(_wheelPos);
+            Place(sv, _wheelPos);
         }
 
         // O conteúdo da lista vira uma imagem pronta na placa de vídeo: rolar só move essa imagem,
         // sem redesenhar texto, cards e gráficos a cada quadro.
+        // A lista só anda em pixels inteiros; a fração que sobra vai num deslocamento fino
+        // da imagem em cache. Assim o fim da freada desliza contínuo, sem andar em degraus.
+        static void Place(ScrollViewer sv, double pos)
+        {
+            double whole = Math.Floor(pos);
+            sv.ScrollToVerticalOffset(whole);
+            if (sv.Content is UIElement el)
+            {
+                if (el.RenderTransform is not TranslateTransform tt) el.RenderTransform = tt = new TranslateTransform();
+                tt.Y = -(pos - whole);
+            }
+        }
+
         void CacheContent(ScrollViewer sv)
         {
             if (sv.Content is not UIElement el || el.CacheMode != null) return;
