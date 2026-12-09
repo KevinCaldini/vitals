@@ -54,12 +54,16 @@ namespace Vitals
         public ObservableCollection<StatVM> Stats { get; } = new ObservableCollection<StatVM>();
         List<char> _drives;
         public List<char> Drives { get => _drives; set { _drives = value; Raise(nameof(ExploreVisibility)); } }
-        public Visibility ExploreVisibility => _drives != null && _drives.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        bool _hasDetail;
+        public bool HasDetail { get => _hasDetail; set { Set(ref _hasDetail, value); Raise(nameof(ExploreVisibility)); } }
+        public Visibility ExploreVisibility => (_drives != null && _drives.Count > 0) || _hasDetail ? Visibility.Visible : Visibility.Collapsed;
+        public string ExploreTip => _drives != null && _drives.Count > 0 ? "Ver o que está ocupando espaço" : "Ver mais e ajustar";
 
         public void Apply(ItemData d)
         {
             Icon = d.Icon; Title = d.Title; Model = d.Model;
             if (d.Drives != null && (Drives == null || !d.Drives.SequenceEqual(Drives))) Drives = d.Drives;
+            HasDetail = d.HasDetail;
             BarLabel = d.BarLabel; BarValue = d.BarValue;
             HasBar = d.BarPercent.HasValue;
             BarPercent = d.BarPercent ?? 0;
@@ -107,7 +111,7 @@ namespace Vitals
             set
             {
                 Set(ref _page, value);
-                foreach (var n in new[] { nameof(MainVisibility), nameof(SettingsVisibility), nameof(NotesVisibility), nameof(DiagVisibility), nameof(StartupVisibility), nameof(SpaceVisibility), nameof(BackVisibility), nameof(GearVisibility), nameof(HeaderText) }) Raise(n);
+                foreach (var n in new[] { nameof(MainVisibility), nameof(SettingsVisibility), nameof(NotesVisibility), nameof(DiagVisibility), nameof(StartupVisibility), nameof(SpaceVisibility), nameof(DetailVisibility), nameof(BackVisibility), nameof(GearVisibility), nameof(HeaderText) }) Raise(n);
             }
         }
         static Visibility V(bool b) => b ? Visibility.Visible : Visibility.Collapsed;
@@ -118,10 +122,12 @@ namespace Vitals
         public Visibility StartupVisibility => V(_page == "startup");
         public Visibility SpaceVisibility => V(_page == "space");
         public string SpaceTitle { get; set; } = "Espaço no disco";
+        public Visibility DetailVisibility => V(_page == "detail");
+        public string DetailTitle { get; set; } = "";
         public Visibility BackVisibility => V(_page != "main");
         public Visibility GearVisibility => V(_page == "main" && !_edit);
 
-        public string HeaderText => _page == "settings" ? "Configurações" : _page == "notes" ? "Notas de atualização" : _page == "diag" ? "Por que o PC está lento?" : _page == "startup" ? "Abrem com o Windows" : _page == "space" ? SpaceTitle : _edit ? "Organizar cards" : "Desempenho";
+        public string HeaderText => _page == "settings" ? "Configurações" : _page == "notes" ? "Notas de atualização" : _page == "diag" ? "Por que o PC está lento?" : _page == "startup" ? "Abrem com o Windows" : _page == "space" ? SpaceTitle : _page == "detail" ? DetailTitle : _edit ? "Organizar cards" : "Desempenho";
         public Geometry EditIcon => Icons.Get(_edit ? "check" : "pencil");
         public string EditTooltip => _edit ? "Concluir" : "Editar a posição dos cards";
 
@@ -152,6 +158,7 @@ namespace Vitals
             int Rank(ItemData d)
             {
                 int i = _order.IndexOf(d.Key);
+                if (i < 0 && d.Key == "energy") return -1;   // card novo: aparece no topo
                 return i >= 0 ? i : 1000 + items.IndexOf(d);
             }
             return items.OrderBy(Rank).ToList();
@@ -196,6 +203,7 @@ namespace Vitals
             ["net"] = "M10,2.5 A7.5,7.5 0 1 0 10,17.5 A7.5,7.5 0 1 0 10,2.5 Z M2.5,10 H17.5 M10,2.5 C7.5,5 7.5,15 10,17.5 M10,2.5 C12.5,5 12.5,15 10,17.5",
             ["pencil"] = "M13.2,3.3 A1.8,1.8 0 0 1 15.8,3.3 L16.7,4.2 A1.8,1.8 0 0 1 16.7,6.8 L7,16.5 L3,17 L3.5,13 Z M11.5,5 L15,8.5",
             ["check"] = "M3.5,10.5 L8,15 L16.5,5.5",
+            ["bolt"] = "M11.2,1.8 L4.2,11.2 H9.6 L8.6,18.2 L15.8,8.6 H10.4 Z",
             ["gauge"] = "M4.2,15.3 A7.5,7.5 0 1 1 15.8,15.3 M10,11.5 L13.2,7.2",
         };
 

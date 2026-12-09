@@ -122,7 +122,7 @@ namespace Vitals
 
             // ---------- Processador ----------
             var cpu = hws.FirstOrDefault(h => h.HardwareType == HardwareType.Cpu);
-            double? cpuTemp = null, cpuLoad = null, cpuClock = null;
+            double? cpuTemp = null, cpuLoad = null, cpuClock = null, cpuPower = null;
             if (cpu != null)
             {
                 var all = AllSensors(cpu).ToList();
@@ -137,6 +137,8 @@ namespace Vitals
                     var core = all.FirstOrDefault(x => x.SensorType == SensorType.Temperature && x.Name == dist.Name.Replace(" Distance to TjMax", "") && x.Value.HasValue);
                     if (core != null) { _cpuTjMax = Math.Round(core.Value.Value + dist.Value.Value); }
                 }
+                var powers = all.Where(s => s.SensorType == SensorType.Power && s.Value.HasValue && s.Value > 0 && s.Value < 1000).ToList();
+                cpuPower = Pick(powers, "CPU Package", "Package", "CPU Cores");
                 var clocks = all.Where(s => s.SensorType == SensorType.Clock && s.Name.Contains("Core") && !s.Name.Contains("Bus") && s.Value > 0).ToList();
                 if (clocks.Count > 0) cpuClock = clocks.Average(s => (double)s.Value.Value);
             }
@@ -153,6 +155,7 @@ namespace Vitals
             {
                 Key = "cpu",
                 Icon = "cpu",
+                HasDetail = true,
                 Title = "Processador",
                 Model = CleanCpuName(cpu?.Name ?? ReadWmiString("Win32_Processor", "Name") ?? "Processador"),
                 BarLabel = "Uso",
@@ -234,13 +237,15 @@ namespace Vitals
             var gpu = hws.FirstOrDefault(h => h.HardwareType == HardwareType.GpuNvidia)
                    ?? hws.FirstOrDefault(h => h.HardwareType == HardwareType.GpuAmd)
                    ?? hws.FirstOrDefault(h => h.HardwareType == HardwareType.GpuIntel);
-            double? gpuTemp = null, gpuLoad = null;
+            double? gpuTemp = null, gpuLoad = null, gpuPower = null;
             if (gpu != null)
             {
                 var all = AllSensors(gpu).ToList();
                 var temps = all.Where(s => s.SensorType == SensorType.Temperature && s.Value > 0).ToList();
                 gpuTemp = Pick(temps, "GPU Core") ?? temps.FirstOrDefault()?.Value;
                 gpuLoad = Pick(all.Where(s => s.SensorType == SensorType.Load).ToList(), "GPU Core", "D3D 3D");
+                var gpow = all.Where(s => s.SensorType == SensorType.Power && s.Value.HasValue && s.Value > 0 && s.Value < 1500).ToList();
+                gpuPower = Pick(gpow, "GPU Package", "GPU Power", "GPU Board Power", "GPU PPT", "GPU Total") ?? (gpow.Count > 0 ? gpow.Max(x => (double)x.Value.Value) : (double?)null);
                 string fan = "—";
                 var rpm = all.FirstOrDefault(s => s.SensorType == SensorType.Fan && s.Value.HasValue);
                 var ctl = all.FirstOrDefault(s => s.SensorType == SensorType.Control && s.Value.HasValue);
@@ -259,6 +264,7 @@ namespace Vitals
                 {
                     Key = "gpu",
                     Icon = "gpu",
+                    HasDetail = true,
                     Title = "Placa de vídeo",
                     Model = gpu.Name,
                     BarLabel = "Uso",
@@ -340,6 +346,35 @@ namespace Vitals
             else { snap.CpuLimitAuto = 95; snap.CpuLimitSource = "média segura para processadores Intel"; }
             snap.CpuLoad = cpuLoad; snap.CpuTemp = cpuTemp; snap.GpuLoad = gpuLoad; snap.GpuTemp = gpuTemp;
             snap.RamPct = ramPct; snap.RamTotalGb = total / (1024.0 * 1024 * 1024);
+            snap.CpuPowerW = cpuPower; snap.GpuPowerW = gpuPower;
+
+            // ---------- Conta de luz ----------
+            try
+            {
+                TempHistory.Cpu.Add(cpuTemp);
+                TempHistory.Gpu.Add(gpuTemp);
+                var meter = EnergyMeter.Instance;
+                meter.Feed(cpuPower, gpu != null ? gpuPower : null, cpuLoad, gpuLoad, gpu != null);
+                double price = meter.Price;
+                var today = DateTime.Today;
+                var monthStart = new DateTime(today.Year, today.Month, 1);
+                var e = new ItemData
+                {
+                    Key = "energy",
+                    Icon = "bolt",
+                    Title = "Conta de luz",
+                    Model = EnergyMeter.Money(price) + " por kWh",
+                    BarLabel = "Gastando agora",
+                    BarValue = Math.Round(meter.NowW).ToString("0", Br) + " W · " + EnergyMeter.Money(meter.NowW / 1000 * price) + " por hora",
+                    BarPercent = Math.Min(100, meter.NowW / 700 * 100),
+                    HasDetail = true,
+                };
+                e.Stats.Add(new StatData("Hoje", EnergyMeter.Money(meter.SumWh(today, today) / 1000 * price)));
+                e.Stats.Add(new StatData("Últimos 7 dias", EnergyMeter.Money(meter.SumWh(today.AddDays(-6), today) / 1000 * price)));
+                e.Stats.Add(new StatData(Cap(Br.DateTimeFormat.GetMonthName(today.Month)), EnergyMeter.Money(meter.SumWh(monthStart, today) / 1000 * price)));
+                snap.Items.Insert(0, e);
+            }
+            catch (Exception ex) { Log.Write("conta de luz: " + ex.Message); }
 
             // ---------- Internet ----------
             try
@@ -435,6 +470,7 @@ namespace Vitals
 
         static string Norm(string s) => new string((s ?? "").Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
 
+        static string Cap(string s) => string.IsNullOrEmpty(s) ? s : char.ToUpper(s[0]) + s.Substring(1);
         static string Pct(double v) => Math.Round(Math.Clamp(v, 0, 100)).ToString("0", Br) + "%";
         static string Temp(double? v) => v.HasValue ? Math.Round(v.Value).ToString("0", Br) + " °C" : "—";
         static string Rpm(double v) => Math.Round(v).ToString("#,0", Br) + " RPM";

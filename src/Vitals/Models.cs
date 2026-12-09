@@ -14,6 +14,7 @@ namespace Vitals
         public double? BarPercent;
         public List<StatData> Stats = new List<StatData>();
         public List<char> Drives;   // discos: letras das unidades (para "o que ocupa espaço")
+        public bool HasDetail;      // tem a setinha que abre mais dados e ajustes
     }
 
     public sealed class StatData
@@ -38,6 +39,7 @@ namespace Vitals
         public double CpuLimitAuto = 95, GpuLimitAuto = 88;   // limite de temperatura sugerido para cada peça
         public string CpuLimitSource, GpuLimitSource;          // de onde veio o limite (explicação simples)
         public List<DiskMetric> Disks = new List<DiskMetric>();
+        public double? CpuPowerW, GpuPowerW;
     }
 
     public sealed class DiskMetric

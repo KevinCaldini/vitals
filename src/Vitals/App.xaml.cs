@@ -66,6 +66,7 @@ namespace Vitals
             }
 
             CreateMessageWindow();
+            SessionEnding += (s, ev) => { try { EnergyMeter.Instance.Save(); } catch { } };
 
             _vm = new FlyoutVM();
             _flyout = new FlyoutWindow(_vm);
@@ -79,7 +80,8 @@ namespace Vitals
                 if (_exiting) return;
                 LastSnapshot = snap;
                 CheckTemperatures(snap);
-                if (_flyout.IsVisible) _vm.Apply(snap); // painel fechado: não redesenha nada à toa
+                CheckEnergy();
+                if (_flyout.IsVisible) { _vm.Apply(snap); _flyout.RefreshDetail(); } // painel fechado: não redesenha nada à toa
                 try
                 {
                     var tip = snap.Tooltip ?? "Vitals";
@@ -176,12 +178,11 @@ namespace Vitals
         void CheckTemperatures(Snapshot s)
         {
             var st = Settings.Current;
-            if (!st.TempAlerts) return;
             double cpuLimit = st.CpuTempLimit ?? s.CpuLimitAuto;
             double gpuLimit = st.GpuTempLimit ?? s.GpuLimitAuto;
             // precisa ficar acima do limite em 2 leituras seguidas (evita alarme por um pico de 1 segundo)
-            _cpuHot = s.CpuTemp >= cpuLimit ? _cpuHot + 1 : 0;
-            _gpuHot = s.GpuTemp >= gpuLimit ? _gpuHot + 1 : 0;
+            _cpuHot = st.CpuAlertsOn && s.CpuTemp >= cpuLimit ? _cpuHot + 1 : 0;
+            _gpuHot = st.GpuAlertsOn && s.GpuTemp >= gpuLimit ? _gpuHot + 1 : 0;
             if (_cpuHot >= 2 && (DateTime.Now - _cpuAlertAt).TotalMinutes >= 10)
             {
                 _cpuAlertAt = DateTime.Now;
@@ -196,6 +197,27 @@ namespace Vitals
                     $"O limite é {gpuLimit:0} °C. Feche o jogo ou programa pesado por um tempo e veja se os fans da placa estão girando.", false);
                 _tempBalloon = true;
             }
+        }
+
+        // ---------------- conta de luz: aviso de valor ----------------
+
+        DateTime _energyCheckAt = DateTime.MinValue;
+
+        void CheckEnergy()
+        {
+            var st = Settings.Current;
+            if (!st.EnergyAlert.HasValue || (DateTime.Now - _energyCheckAt).TotalMinutes < 5) return;
+            _energyCheckAt = DateTime.Now;
+            var today = DateTime.Today;
+            string month = today.ToString("yyyy-MM");
+            if (st.EnergyAlertedMonth == month) return;
+            var m = EnergyMeter.Instance;
+            double cost = m.SumWh(new DateTime(today.Year, today.Month, 1), today) / 1000 * m.Price;
+            if (cost < st.EnergyAlert.Value) return;
+            st.EnergyAlertedMonth = month;
+            st.Save();
+            ShowBalloon("Conta de luz do PC passou de " + EnergyMeter.Money(st.EnergyAlert.Value),
+                "Neste mês o PC já gastou " + EnergyMeter.Money(cost) + ". Clique no Vitals e na setinha da Conta de luz para ver o que mais pesa.", false);
         }
 
         // ---------------- vigia da inicialização ----------------
@@ -372,6 +394,7 @@ namespace Vitals
 
         public void ExitApp()
         {
+            try { EnergyMeter.Instance.Save(); } catch { }
             _exiting = true;
             try { _tray.Visible = false; _tray.Dispose(); } catch { }
             try { _hw?.Dispose(); } catch { }
@@ -381,6 +404,7 @@ namespace Vitals
 
         protected override void OnExit(ExitEventArgs e)
         {
+            try { EnergyMeter.Instance.Save(); } catch { }
             try { if (_tray != null) { _tray.Visible = false; _tray.Dispose(); } } catch { }
             base.OnExit(e);
         }

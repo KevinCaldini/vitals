@@ -423,8 +423,6 @@ namespace Vitals
             AutoUpdate.IsChecked = Settings.Current.AutoUpdate;
             WatchStartup.IsChecked = Settings.Current.WatchStartup;
             NetSpeedSwitch.IsChecked = Settings.Current.ShowNetSpeed;
-            TempAlertSwitch.IsChecked = Settings.Current.TempAlerts;
-            RefreshLimits();
             VersionText.Text = "Vitals " + Updater.CurrentText;
             if (Updater.Ready != null) ShowReady(Updater.Ready);
             else if (!_checking) { UpdateStatus.Text = "Veja se tem uma versão nova do Vitals."; UpdateButton.Content = "Procurar atualizações"; UpdateButton.Style = (Style)FindResource("Pill"); }
@@ -522,49 +520,6 @@ namespace Vitals
             ((App)Application.Current).ApplyNetSpeed();
         }
 
-        void OnTempAlert(object sender, RoutedEventArgs e)
-        {
-            Settings.Current.TempAlerts = TempAlertSwitch.IsChecked == true;
-            Settings.Current.Save();
-        }
-
-        void RefreshLimits()
-        {
-            var snap = App.LastSnapshot;
-            var st = Settings.Current;
-            double cpuAuto = snap?.CpuLimitAuto ?? 95, gpuAuto = snap?.GpuLimitAuto ?? 88;
-            CpuLimitText.Text = st.CpuTempLimit.HasValue
-                ? $"Avisa a partir de {st.CpuTempLimit} °C (você ajustou)."
-                : $"Avisa a partir de {cpuAuto:0} °C. Automático: {snap?.CpuLimitSource ?? "média segura"}.";
-            GpuLimitText.Text = st.GpuTempLimit.HasValue
-                ? $"Avisa a partir de {st.GpuTempLimit} °C (você ajustou)."
-                : $"Avisa a partir de {gpuAuto:0} °C. Automático: {snap?.GpuLimitSource ?? "média segura"}.";
-        }
-
-        void ChangeLimit(bool cpu, int delta)
-        {
-            var snap = App.LastSnapshot;
-            var st = Settings.Current;
-            int cur = cpu ? st.CpuTempLimit ?? (int)(snap?.CpuLimitAuto ?? 95) : st.GpuTempLimit ?? (int)(snap?.GpuLimitAuto ?? 88);
-            int v = Math.Clamp(cur + delta, 60, 110);
-            if (cpu) st.CpuTempLimit = v; else st.GpuTempLimit = v;
-            st.Save();
-            RefreshLimits();
-        }
-
-        void OnCpuMinus(object sender, RoutedEventArgs e) => ChangeLimit(true, -1);
-        void OnCpuPlus(object sender, RoutedEventArgs e) => ChangeLimit(true, 1);
-        void OnGpuMinus(object sender, RoutedEventArgs e) => ChangeLimit(false, -1);
-        void OnGpuPlus(object sender, RoutedEventArgs e) => ChangeLimit(false, 1);
-
-        void OnLimitsAuto(object sender, RoutedEventArgs e)
-        {
-            Settings.Current.CpuTempLimit = null;
-            Settings.Current.GpuTempLimit = null;
-            Settings.Current.Save();
-            RefreshLimits();
-        }
-
         // ---------------- o que está ocupando espaço ----------------
 
         System.Threading.CancellationTokenSource _spaceCts;
@@ -572,8 +527,9 @@ namespace Vitals
 
         void OnExploreDisk(object sender, RoutedEventArgs e)
         {
-            if ((sender as FrameworkElement)?.DataContext is ItemVM it && it.Drives != null && it.Drives.Count > 0)
-                OpenSpacePage(it.Drives, it.Title);
+            if ((sender as FrameworkElement)?.DataContext is not ItemVM it) return;
+            if (it.Drives != null && it.Drives.Count > 0) OpenSpacePage(it.Drives, it.Title);
+            else if (it.HasDetail) OpenDetail(it.Key, it.Title);
         }
 
         async void OpenSpacePage(System.Collections.Generic.List<char> drives, string title)

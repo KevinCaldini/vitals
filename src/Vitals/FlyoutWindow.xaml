@@ -191,6 +191,62 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <!-- campo de texto no estilo do Windows 11 (linha azul embaixo quando está digitando) -->
+        <Style x:Key="Field" TargetType="TextBox">
+            <Setter Property="Foreground" Value="#F2F2F2"/>
+            <Setter Property="CaretBrush" Value="#F2F2F2"/>
+            <Setter Property="SelectionBrush" Value="#4CC2FF"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="MinWidth" Value="72"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="HorizontalContentAlignment" Value="Right"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Grid>
+                            <Border x:Name="Bd" CornerRadius="4" Background="#0FFFFFFF" BorderBrush="#1FFFFFFF" BorderThickness="1"/>
+                            <Border x:Name="Line" CornerRadius="0,0,4,4" BorderBrush="#73FFFFFF" BorderThickness="0,0,0,1"/>
+                            <ScrollViewer x:Name="PART_ContentHost" Margin="8,4,8,5" VerticalAlignment="Center"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#17FFFFFF"/></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#26000000"/>
+                                <Setter TargetName="Line" Property="BorderBrush" Value="#4CC2FF"/>
+                                <Setter TargetName="Line" Property="BorderThickness" Value="0,0,0,2"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- opção de um grupo (abas Hoje / 7 dias / Mês, bandeira) -->
+        <Style x:Key="SegItem" TargetType="RadioButton">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Foreground" Value="#C8C8C8"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Bd" CornerRadius="4" Background="Transparent" Padding="6,5,6,7">
+                            <Grid>
+                                <ContentPresenter HorizontalAlignment="Center" TextElement.FontSize="12"/>
+                                <Border x:Name="Dot" Width="16" Height="3" CornerRadius="1.5" Background="#4CC2FF" VerticalAlignment="Bottom" Margin="0,0,0,-5" Visibility="Collapsed"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#0FFFFFFF"/></Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#1AFFFFFF"/>
+                                <Setter TargetName="Dot" Property="Visibility" Value="Visible"/>
+                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style x:Key="OverlayScroll" TargetType="ScrollViewer">
             <Setter Property="Template">
                 <Setter.Value>
@@ -360,7 +416,7 @@
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
                                             <Button Style="{StaticResource IconButton}" Width="24" Height="24" HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                                                    Margin="0,0,-8,2" Click="OnExploreDisk" ToolTip="Ver o que está ocupando espaço"
+                                                    Margin="0,0,-8,2" Click="OnExploreDisk" ToolTip="{Binding ExploreTip}"
                                                     Visibility="{Binding ExploreVisibility}">
                                                 <Path Width="7" Height="11" Stretch="Uniform" Data="M2,2 L8,8 L2,14"
                                                       Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.5"
@@ -427,7 +483,7 @@
                                 <Button Grid.Column="1" Content="Ver" Click="OnShowNotes" Style="{StaticResource Pill}" MinWidth="64"/>
                             </Grid>
                         </Border>
-                        <TextBlock Text="Barra de tarefas e alertas" FontSize="12" FontWeight="SemiBold" Foreground="#A8A8A8" Margin="6,12,0,8"/>
+                        <TextBlock Text="Barra de tarefas" FontSize="12" FontWeight="SemiBold" Foreground="#A8A8A8" Margin="6,12,0,8"/>
                         <Border CornerRadius="6" Background="#0FFFFFFF" BorderBrush="#17FFFFFF" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -438,43 +494,6 @@
                                 <CheckBox Grid.Column="1" x:Name="NetSpeedSwitch" Style="{StaticResource Switch}" VerticalAlignment="Center" Click="OnNetSpeed"/>
                             </Grid>
                         </Border>
-                        <Border CornerRadius="6" Background="#0FFFFFFF" BorderBrush="#17FFFFFF" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
-                            <Grid>
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                <StackPanel Margin="0,0,12,0">
-                                    <TextBlock Text="Alerta de temperatura" FontSize="13" FontWeight="SemiBold"/>
-                                    <TextBlock Text="Avisa no canto da tela quando o processador ou a placa de vídeo passam do limite, antes do PC travar ou desligar sozinho." TextWrapping="Wrap" Foreground="#A8A8A8" FontSize="11.5" Margin="0,3,0,0"/>
-                                </StackPanel>
-                                <CheckBox Grid.Column="1" x:Name="TempAlertSwitch" Style="{StaticResource Switch}" VerticalAlignment="Center" Click="OnTempAlert"/>
-                            </Grid>
-                        </Border>
-                        <Border CornerRadius="6" Background="#0FFFFFFF" BorderBrush="#17FFFFFF" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
-                            <Grid>
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                <StackPanel Margin="0,0,12,0">
-                                    <TextBlock Text="Limite do processador" FontSize="13" FontWeight="SemiBold"/>
-                                    <TextBlock x:Name="CpuLimitText" Text="—" TextWrapping="Wrap" Foreground="#A8A8A8" FontSize="11.5" Margin="0,3,0,0"/>
-                                </StackPanel>
-                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Button Content="−" Click="OnCpuMinus" Style="{StaticResource Pill}" MinWidth="34" Margin="0,0,6,0"/>
-                                    <Button Content="+" Click="OnCpuPlus" Style="{StaticResource Pill}" MinWidth="34"/>
-                                </StackPanel>
-                            </Grid>
-                        </Border>
-                        <Border CornerRadius="6" Background="#0FFFFFFF" BorderBrush="#17FFFFFF" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
-                            <Grid>
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                <StackPanel Margin="0,0,12,0">
-                                    <TextBlock Text="Limite da placa de vídeo" FontSize="13" FontWeight="SemiBold"/>
-                                    <TextBlock x:Name="GpuLimitText" Text="—" TextWrapping="Wrap" Foreground="#A8A8A8" FontSize="11.5" Margin="0,3,0,0"/>
-                                </StackPanel>
-                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Button Content="−" Click="OnGpuMinus" Style="{StaticResource Pill}" MinWidth="34" Margin="0,0,6,0"/>
-                                    <Button Content="+" Click="OnGpuPlus" Style="{StaticResource Pill}" MinWidth="34"/>
-                                </StackPanel>
-                            </Grid>
-                        </Border>
-                        <Button Content="Voltar os limites para o automático" Click="OnLimitsAuto" Style="{StaticResource Pill}" HorizontalAlignment="Left" Margin="0,0,0,6"/>
                         <TextBlock Text="Inicialização do Windows" FontSize="12" FontWeight="SemiBold" Foreground="#A8A8A8" Margin="6,12,0,8"/>
                         <Border CornerRadius="6" Background="#0FFFFFFF" BorderBrush="#17FFFFFF" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
                             <Grid>
@@ -532,6 +551,15 @@
                 <ScrollViewer Grid.Row="1" x:Name="SpaceScroll" Style="{StaticResource OverlayScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
                               Visibility="{Binding SpaceVisibility}">
                     <StackPanel x:Name="SpaceList" Margin="12,0,12,12"/>
+                </ScrollViewer>
+
+                <!-- mais dados e ajustes de um card (setinha) -->
+                <ScrollViewer Grid.Row="1" x:Name="DetailScroll" Style="{StaticResource OverlayScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
+                              Visibility="{Binding DetailVisibility}">
+                    <StackPanel Margin="12,0,12,12">
+                        <StackPanel x:Name="DetailData"/>
+                        <StackPanel x:Name="DetailAdjust"/>
+                    </StackPanel>
                 </ScrollViewer>
 
                 <!-- notas de atualização -->

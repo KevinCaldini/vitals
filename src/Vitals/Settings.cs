@@ -17,6 +17,18 @@ namespace Vitals
         public int? GpuTempLimit { get; set; }            // null = automático
         public bool WatchStartup { get; set; } = true;    // avisa quando um programa novo abre com o Windows
         public List<string> KnownStartup { get; set; }    // programas de inicialização já conhecidos
+        public bool? CpuAlerts { get; set; }              // alerta de temperatura só do processador (null = segue TempAlerts)
+        public bool? GpuAlerts { get; set; }              // alerta de temperatura só da placa de vídeo
+        // conta de luz
+        public string EnergyDistributor { get; set; }     // id da distribuidora (preenche a tarifa)
+        public double? EnergyTariff { get; set; }         // R$ por kWh com impostos (null = da distribuidora)
+        public int EnergyFlag { get; set; }               // bandeira: 0 verde, 1 amarela, 2 vermelha 1, 3 vermelha 2
+        public int EnergyExtraW { get; set; } = 40;       // monitor e caixas de som (o que os sensores não medem)
+        public double? EnergyAlert { get; set; }          // avisa quando o mês passar desse valor (R$)
+        public string EnergyAlertedMonth { get; set; }    // mês em que já avisou
+
+        public bool CpuAlertsOn => CpuAlerts ?? TempAlerts;
+        public bool GpuAlertsOn => GpuAlerts ?? TempAlerts;
 
         static string Dir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Vitals");
         static string FilePath => Path.Combine(Dir, "settings.json");
