@@ -44,6 +44,7 @@ namespace Vitals
             if (VM.Page != "detail" || _detailKey == null) return;
             double every = _detailKey == "energy" ? 5 : 2;
             if ((DateTime.Now - _detailAt).TotalSeconds < every) return;
+            if ((DateTime.Now - LastWheel).TotalSeconds < 1.5) return;   // não redesenha no meio da rolagem
             RenderDetailData();
         }
 

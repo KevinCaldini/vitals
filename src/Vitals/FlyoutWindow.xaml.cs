@@ -227,20 +227,37 @@ namespace Vitals
 
         // ---------------- rolagem suave ----------------
 
+        // A roda do mouse não pula: cada clique da roda aumenta o destino e a lista desliza
+        // até lá, rápida no começo e freando no fim (como no Windows 11). O passo é
+        // calculado pelo tempo real entre os quadros, assim fica igual mesmo se um quadro atrasar.
         ScrollViewer _wheelSv;
-        double _wheelTarget;
+        double _wheelTarget, _wheelPos;
         bool _wheelRunning;
+        readonly Stopwatch _wheelClock = new Stopwatch();
+        double _wheelLastMs;
+        public DateTime LastWheel { get; private set; } = DateTime.MinValue;
 
         void OnSmoothWheel(object sender, MouseWheelEventArgs e)
         {
             var sv = FindParent<ScrollViewer>(e.OriginalSource as DependencyObject);
-            if (sv == null || sv.ScrollableHeight <= 0) return;
+            // lista interna que já chegou no fim: a roda passa para a lista de fora
+            while (sv != null && sv.ScrollableHeight > 0 &&
+                   ((e.Delta > 0 && sv.VerticalOffset <= 0) || (e.Delta < 0 && sv.VerticalOffset >= sv.ScrollableHeight)) &&
+                   FindParent<ScrollViewer>(VisualTreeHelper.GetParent(sv)) is ScrollViewer outer)
+                sv = outer;
+            while (sv != null && sv.ScrollableHeight <= 0)
+                sv = FindParent<ScrollViewer>(VisualTreeHelper.GetParent(sv));
+            if (sv == null) return;
             e.Handled = true;
-            if (sv != _wheelSv || !_wheelRunning) { _wheelSv = sv; _wheelTarget = sv.VerticalOffset; }
-            _wheelTarget = Math.Max(0, Math.Min(sv.ScrollableHeight, _wheelTarget - e.Delta * 0.9));
+            LastWheel = DateTime.Now;
+            if (sv != _wheelSv || !_wheelRunning) { _wheelSv = sv; _wheelTarget = _wheelPos = sv.VerticalOffset; }
+            double step = e.Delta / 120.0 * 100 * Math.Max(1, SystemParameters.WheelScrollLines) / 3.0;
+            _wheelTarget = Math.Max(0, Math.Min(sv.ScrollableHeight, _wheelTarget - step));
             if (!_wheelRunning)
             {
                 _wheelRunning = true;
+                _wheelClock.Restart();
+                _wheelLastMs = 0;
                 CompositionTarget.Rendering += OnWheelFrame;
             }
         }
@@ -249,10 +266,15 @@ namespace Vitals
         {
             var sv = _wheelSv;
             if (sv == null) { StopWheel(); return; }
-            double cur = sv.VerticalOffset;
-            double diff = _wheelTarget - cur;
-            if (Math.Abs(diff) < 0.5) { sv.ScrollToVerticalOffset(_wheelTarget); StopWheel(); return; }
-            sv.ScrollToVerticalOffset(cur + diff * 0.22);   // anda uma fração a cada quadro: começa rápido e freia
+            double now = _wheelClock.Elapsed.TotalMilliseconds;
+            double dt = Math.Min(50, Math.Max(1, now - _wheelLastMs));
+            _wheelLastMs = now;
+            _wheelTarget = Math.Min(_wheelTarget, sv.ScrollableHeight);
+            double diff = _wheelTarget - _wheelPos;
+            if (Math.Abs(diff) < 0.3) { _wheelPos = _wheelTarget; sv.ScrollToVerticalOffset(_wheelPos); StopWheel(); return; }
+            // aproxima ~ 63% do caminho a cada 75 ms (desaceleração exponencial)
+            _wheelPos += diff * (1 - Math.Exp(-dt / 75.0));
+            sv.ScrollToVerticalOffset(_wheelPos);
         }
 
         void StopWheel()
