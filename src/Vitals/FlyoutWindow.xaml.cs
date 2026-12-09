@@ -251,7 +251,9 @@ namespace Vitals
             e.Handled = true;
             LastWheel = DateTime.Now;
             if (sv != _wheelSv || !_wheelRunning) { _wheelSv = sv; _wheelTarget = _wheelPos = sv.VerticalOffset; }
-            double step = e.Delta / 120.0 * 100 * Math.Max(1, SystemParameters.WheelScrollLines) / 3.0;
+            CacheContent(sv);
+            // ~48 px por clique da roda (o mesmo passo do Windows com 3 linhas por clique)
+            double step = e.Delta / 120.0 * 16 * Math.Max(1, SystemParameters.WheelScrollLines);
             _wheelTarget = Math.Max(0, Math.Min(sv.ScrollableHeight, _wheelTarget - step));
             if (!_wheelRunning)
             {
@@ -272,9 +274,19 @@ namespace Vitals
             _wheelTarget = Math.Min(_wheelTarget, sv.ScrollableHeight);
             double diff = _wheelTarget - _wheelPos;
             if (Math.Abs(diff) < 0.3) { _wheelPos = _wheelTarget; sv.ScrollToVerticalOffset(_wheelPos); StopWheel(); return; }
-            // aproxima ~ 63% do caminho a cada 75 ms (desaceleração exponencial)
-            _wheelPos += diff * (1 - Math.Exp(-dt / 75.0));
+            // aproxima ~ 63% do caminho a cada 90 ms (desaceleração exponencial)
+            _wheelPos += diff * (1 - Math.Exp(-dt / 90.0));
             sv.ScrollToVerticalOffset(_wheelPos);
+        }
+
+        // O conteúdo da lista vira uma imagem pronta na placa de vídeo: rolar só move essa imagem,
+        // sem redesenhar texto, cards e gráficos a cada quadro.
+        void CacheContent(ScrollViewer sv)
+        {
+            if (sv.Content is not UIElement el || el.CacheMode != null) return;
+            double scale = 1;
+            try { scale = VisualTreeHelper.GetDpi(this).DpiScaleX; } catch { }
+            el.CacheMode = new BitmapCache(scale) { SnapsToDevicePixels = true };
         }
 
         void StopWheel()

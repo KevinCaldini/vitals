@@ -726,7 +726,7 @@ namespace Vitals
                         el = new Border { Height = h, CornerRadius = new CornerRadius(2.5, 2.5, 1, 1), Background = b.Now ? Accent : new SolidColorBrush(Color.FromArgb(0x38, 0xFF, 0xFF, 0xFF)) };
                     el.VerticalAlignment = VerticalAlignment.Bottom;
                     el.Margin = new Thickness(half, 0, half, 0);
-                    if (b.Tip != null) { el.ToolTip = b.Tip; ToolTipService.SetInitialShowDelay(el, 150); }
+                    if (b.Tip != null) el.ToolTip = b.Tip;
                     Grid.SetColumn(el, i);
                     grid.Children.Add(el);
                 }
