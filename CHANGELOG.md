@@ -1,5 +1,19 @@
 # Notas de atualização do Vitals
 
+## 1.3.0
+- Novo: card "Conta de luz", que mostra quanto o PC está gastando agora e quanto gastou hoje, nos últimos 7 dias e no mês, em reais.
+- Novo: na setinha da Conta de luz aparecem um gráfico por hora, por dia da semana ou por dia do mês, a previsão de quanto o mês vai fechar e "O que mais pesa", com o jogo, o navegador, o PC ligado parado de madrugada e os outros programas.
+- Novo: o processador e a placa de vídeo são medidos pelos sensores de energia. O resto do PC e o monitor entram como estimativa.
+- Novo: escolha da distribuidora (36 do Brasil, com a tarifa aproximada já com impostos), tarifa ajustável, bandeira tarifária, o consumo do monitor e um aviso quando o mês passar de um valor.
+- Novo: quando o PC fica muito tempo ligado sem uso, aparece a dica para deixar ele dormir sozinho, com um botão que ativa isso.
+- Novo: setinha nos cards do Processador e da Placa de vídeo, com a temperatura das últimas 12 horas, a mais alta do dia, os programas que mais estão usando agora e os ajustes do alerta de temperatura.
+- O alerta de temperatura agora liga e desliga separado para o processador e para a placa de vídeo.
+- Visual: os ajustes de cada card ficam dentro da setinha dele. A engrenagem ficou só com Atualizações, Barra de tarefas, Inicialização do Windows e Sobre.
+- Visual: o painel ocupa no máximo 2/3 da altura da tela, e o resto rola.
+- Visual: rolagem com a roda do mouse bem mais lisa. Ela desliza e freia aos poucos, sem trancos e sem andar em degraus.
+- Visual: no gráfico, a barra fica azul ao passar o mouse e aparece uma dica escura com o horário e o valor.
+- Visual: as linhas das listas ganham e perdem o fundo cinza devagar ao passar o mouse.
+
 ## 1.2.1
 - Visual: ícone redesenhado em vetor, mais nítido em todos os tamanhos, com o mesmo desenho e as mesmas cores.
 
