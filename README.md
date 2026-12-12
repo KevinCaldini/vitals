@@ -3,6 +3,23 @@
 <h1 align="center">Vitals</h1>
 <p align="center">Monitor de hardware na bandeja do Windows 11. Um clique e você vê como o PC está.</p>
 
+<p align="center"><img src="docs/telas/painel.jpg" width="900" alt="Vitals: painel aberto acima da barra de tarefas"></p>
+
+## Telas
+
+<table>
+<tr>
+<td width="50%"><img src="docs/telas/conta-de-luz.jpg" alt="Conta de luz"><br><b>Conta de luz</b>: quanto o PC gastou no mês, a previsão e o que mais pesa.</td>
+<td width="50%"><img src="docs/telas/lento.jpg" alt="Por que o PC está lento?"><br><b>Por que o PC está lento?</b>: o culpado do momento e o que fazer.</td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/telas/espaco.jpg" alt="O que ocupa espaço no disco"><br><b>Espaço no disco</b>: jogos, aplicativos, vídeos, fotos e o resto, do maior para o menor.</td>
+<td width="50%"><img src="docs/telas/processador.jpg" alt="Processador"><br><b>Processador</b>: temperatura das últimas horas, quem está usando e o alerta de calor.</td>
+</tr>
+</table>
+
+<sub>Imagens com dados fictícios.</sub>
+
 ## Como funciona
 
 O Vitals fica como um ícone de medidor ao lado do relógio. Clicando nele, abre um painel no estilo do Windows 11 com um card para cada peça do computador:
