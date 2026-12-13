@@ -140,6 +140,13 @@ namespace Vitals
             });
         }
 
+        // caixinha do Vitals (a mesma dos gráficos), não a do Windows
+        void OnPeripheralEnter(object sender, System.Windows.Input.MouseEventArgs e)
+        {
+            if (sender is FrameworkElement el && el.DataContext is PeripheralVM p) ShowChartTip(el, p.Tooltip);
+        }
+        void OnPeripheralLeave(object sender, System.Windows.Input.MouseEventArgs e) => HideChartTip(false);
+
         public void HideFlyout()
         {
             if (!IsVisible || _closing) return;

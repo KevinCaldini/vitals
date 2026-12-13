@@ -700,7 +700,8 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <Border Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1"
-                                            CornerRadius="4" Padding="7,3,8,3" Margin="0,0,6,0" ToolTip="{Binding Tooltip}">
+                                            CornerRadius="4" Padding="7,3,8,3" Margin="0,0,6,0"
+                                            MouseEnter="OnPeripheralEnter" MouseLeave="OnPeripheralLeave">
                                         <StackPanel Orientation="Horizontal">
                                             <Ellipse Width="7" Height="7" Fill="{Binding DotBrush}" VerticalAlignment="Center"/>
                                             <TextBlock Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14"

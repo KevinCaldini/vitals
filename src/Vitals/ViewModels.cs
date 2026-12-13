@@ -100,7 +100,7 @@ namespace Vitals
             set { Set(ref _percent, value); Raise(nameof(PercentText)); Raise(nameof(DotBrush)); Raise(nameof(Tooltip)); }
         }
         public string PercentText => _percent + "%";
-        public string Tooltip => $"{_name}\nBateria: {_percent}%" + (_charging ? " (carregando)" : "");
+        public string Tooltip => $"{_name}  ·  {_percent}%" + (_charging ? " (carregando)" : "");
         public string Glyph => _kind switch
         {
             PeripheralKind.Mouse => "\uE962",
