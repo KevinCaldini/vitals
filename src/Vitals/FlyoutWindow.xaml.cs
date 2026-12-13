@@ -38,6 +38,7 @@ namespace Vitals
                 if (IsVisible) Reposition();
             };
             vm.PropertyChanged += (s, e) => { if (e.PropertyName == nameof(FlyoutVM.Page)) { HideChartTip(true); MatchMainHeight(); } };
+            ApplyCardLayout();
             Cards.PreviewMouseLeftButtonDown += Cards_PreviewMouseLeftButtonDown;
             Cards.PreviewMouseMove += Cards_PreviewMouseMove;
             Cards.PreviewMouseLeftButtonUp += Cards_PreviewMouseLeftButtonUp;
@@ -436,16 +437,19 @@ namespace Vitals
         {
             if (_drag == null || !Cards.IsMouseCaptured) return;
             var pos = e.GetPosition(Cards);
-            if (!_dragMoved && Math.Abs(pos.Y - _dragStart.Y) < 4) return;
+            if (!_dragMoved && Math.Abs(pos.Y - _dragStart.Y) < 4 && Math.Abs(pos.X - _dragStart.X) < 4) return;
             _dragMoved = true;
             int cur = VM.Items.IndexOf(_drag);
             for (int i = 0; i < VM.Items.Count; i++)
             {
                 if (i == cur) continue;
                 if (Cards.ItemContainerGenerator.ContainerFromIndex(i) is not FrameworkElement c) continue;
-                var top = c.TranslatePoint(new Point(0, 0), Cards).Y;
+                var tl = c.TranslatePoint(new Point(0, 0), Cards);
+                var top = tl.Y;
                 var mid = top + c.ActualHeight / 2;
-                bool cross = i > cur ? pos.Y > mid && pos.Y < top + c.ActualHeight + 6 : pos.Y < mid && pos.Y > top - 6;
+                bool cross = IsGrid
+                    ? new Rect(tl, new Size(c.ActualWidth, c.ActualHeight)).Contains(pos)   // grade: soltou em cima de outro card
+                    : i > cur ? pos.Y > mid && pos.Y < top + c.ActualHeight + 6 : pos.Y < mid && pos.Y > top - 6;
                 if (cross) { VM.Move(cur, i); break; }
             }
         }
@@ -493,6 +497,7 @@ namespace Vitals
             _themeLoading = true;
             var tm = Settings.Current.Theme ?? "auto";
             ThemeAuto.IsChecked = tm == "auto"; ThemeLight.IsChecked = tm == "light"; ThemeDark.IsChecked = tm == "dark";
+            LayoutGrid.IsChecked = IsGrid; LayoutList.IsChecked = !IsGrid;
             _themeLoading = false;
             AutoUpdate.IsChecked = Settings.Current.AutoUpdate;
             WatchStartup.IsChecked = Settings.Current.WatchStartup;
@@ -501,6 +506,39 @@ namespace Vitals
             if (Updater.Ready != null) ShowReady(Updater.Ready);
             else if (!_checking) { UpdateStatus.Text = "Veja se tem uma versão nova do Vitals."; UpdateButton.Content = "Procurar atualizações"; UpdateButton.Style = (Style)FindResource("Pill"); }
             VM.Page = "settings";
+        }
+
+        // ---------------- layout dos cards (lista ou grade) ----------------
+
+        static bool IsGrid => Settings.Current.CardLayout == "grid";
+        DataTemplate _listTemplate;
+
+        void ApplyCardLayout()
+        {
+            _listTemplate ??= Cards.ItemTemplate;
+            if (IsGrid)
+            {
+                var f = new FrameworkElementFactory(typeof(System.Windows.Controls.Primitives.UniformGrid));
+                f.SetValue(System.Windows.Controls.Primitives.UniformGrid.ColumnsProperty, 2);
+                Cards.ItemsPanel = new ItemsPanelTemplate(f);
+                Cards.ItemTemplate = (DataTemplate)FindResource("GridCardTemplate");
+                Cards.Margin = new Thickness(-3, 0, -3, 0);
+            }
+            else
+            {
+                Cards.ItemsPanel = new ItemsPanelTemplate(new FrameworkElementFactory(typeof(StackPanel)));
+                Cards.ItemTemplate = _listTemplate;
+                Cards.Margin = new Thickness(0);
+            }
+        }
+
+        void OnLayoutPick(object sender, RoutedEventArgs e)
+        {
+            if (_themeLoading) return;
+            Settings.Current.CardLayout = sender == LayoutGrid ? "grid" : "list";
+            Settings.Current.Save();
+            ApplyCardLayout();
+            _mainHeight = 0; // a altura da tela principal muda com o layout
         }
 
         bool _themeLoading;

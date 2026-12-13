@@ -257,6 +257,96 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <!-- card quadrado (layout em grade, 2 por linha) -->
+        <DataTemplate x:Key="GridCardTemplate">
+            <Border x:Name="Card" CornerRadius="6" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1"
+                    Padding="12,10,12,10" Margin="3,0,3,6">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <!-- título -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Path Width="16" Height="16" Data="{Binding IconGeometry}" Stroke="{DynamicResource C_F2F2F2}"
+                              StrokeThickness="1.3" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              Stretch="Uniform" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" Margin="9,0,4,1"
+                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        <Button Grid.Column="2" Style="{StaticResource IconButton}" Width="22" Height="22" Margin="0,-4,-6,-4"
+                                Click="OnExploreDisk" ToolTip="{Binding ExploreTip}" Visibility="{Binding ExploreVisibility}">
+                            <Path Width="6" Height="10" Stretch="Uniform" Data="M2,2 L8,8 L2,14"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.5"
+                                  StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                        </Button>
+                    </Grid>
+                    <TextBlock Grid.Row="1" Text="{Binding Model}" FontSize="11" Foreground="{DynamicResource C_A8A8A8}" Margin="0,3,0,0"
+                               TextTrimming="CharacterEllipsis" ToolTip="{Binding Model}"/>
+                    <!-- barra -->
+                    <StackPanel Grid.Row="2" Margin="0,9,0,0" Visibility="{Binding BarVisibility}">
+                        <TextBlock Text="{Binding BarLabel}" FontSize="11" Foreground="{DynamicResource C_9C9C9C}" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding BarValue}" FontSize="13" Margin="0,1,0,5" TextTrimming="CharacterEllipsis"/>
+                        <ProgressBar Style="{StaticResource Bar}" Value="{Binding BarPercent, Mode=OneWay}"/>
+                    </StackPanel>
+                    <!-- números: um por linha -->
+                    <ItemsControl Grid.Row="3" ItemsSource="{Binding TopStats}" Margin="0,8,0,0">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="0,2,0,0">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding Label}" FontSize="11" Foreground="{DynamicResource C_9C9C9C}" TextTrimming="CharacterEllipsis" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Value}" FontSize="12" Foreground="{Binding ValueBrush}"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Grid>
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding DataContext.EditMode, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                    <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource C_5A5A5A}"/>
+                    <Setter TargetName="Card" Property="Cursor" Value="SizeAll"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsDragging}" Value="True">
+                    <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource C_4CC2FF}"/>
+                    <Setter TargetName="Card" Property="Background" Value="{DynamicResource C_1AFFFFFF}"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <!-- escolha do layout nas configurações: miniatura desenhada + nome -->
+        <Style x:Key="LayoutPick" TargetType="RadioButton">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Foreground" Value="{DynamicResource C_C8C8C8}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <StackPanel>
+                            <Border x:Name="Bd" CornerRadius="6" Background="{DynamicResource C_0AFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="2" Padding="8" Height="86">
+                                <ContentPresenter/>
+                            </Border>
+                            <TextBlock x:Name="Lbl" Text="{TemplateBinding Tag}" HorizontalAlignment="Center" Margin="0,6,0,0" FontSize="12" Foreground="{TemplateBinding Foreground}"/>
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource C_14FFFFFF}"/></Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource C_4CC2FF}"/>
+                                <Setter TargetName="Lbl" Property="FontWeight" Value="SemiBold"/>
+                                <Setter Property="Foreground" Value="{DynamicResource C_FFFFFF}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <Grid x:Name="Root">
@@ -491,6 +581,23 @@
                                         <RadioButton x:Name="ThemeDark" Content="Escuro" Style="{StaticResource SegItem}" GroupName="theme" Tag="dark" Checked="OnThemePick"/>
                                     </UniformGrid>
                                 </Border>
+                            </StackPanel>
+                        </Border>
+                        <Border CornerRadius="6" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
+                            <StackPanel>
+                                <TextBlock Text="Layout dos cards" FontSize="13" FontWeight="SemiBold"/>
+                                <TextBlock Text="Em lista, um card por linha. Em grade, cards quadrados, dois por linha." TextWrapping="Wrap" Foreground="{DynamicResource C_A8A8A8}" FontSize="11.5" Margin="0,3,0,10"/>
+                                <UniformGrid Columns="2">
+                                    <RadioButton x:Name="LayoutList" Style="{StaticResource LayoutPick}" Tag="Lista" GroupName="layout" Margin="0,0,5,0" Checked="OnLayoutPick">
+                                        <StackPanel VerticalAlignment="Center"><Border Background="{DynamicResource C_30FFFFFF}" CornerRadius="2" Height="9" Margin="0,0,0,4"/><Border Background="{DynamicResource C_30FFFFFF}" CornerRadius="2" Height="12" Margin="0,0,0,3"/><Border Background="{DynamicResource C_30FFFFFF}" CornerRadius="2" Height="12" Margin="0,0,0,3"/><Border Background="{DynamicResource C_30FFFFFF}" CornerRadius="2" Height="12" Margin="0,0,0,3"/></StackPanel>
+                                    </RadioButton>
+                                    <RadioButton x:Name="LayoutGrid" Style="{StaticResource LayoutPick}" Tag="Grade" GroupName="layout" Margin="5,0,0,0" Checked="OnLayoutPick">
+                                        <StackPanel VerticalAlignment="Center">
+                                            <Border Background="{DynamicResource C_30FFFFFF}" CornerRadius="2" Height="9" Margin="2,0,2,2"/>
+                                            <UniformGrid Columns="2" Height="52"><Border Background="{DynamicResource C_30FFFFFF}" CornerRadius="2" Margin="2"/><Border Background="{DynamicResource C_30FFFFFF}" CornerRadius="2" Margin="2"/><Border Background="{DynamicResource C_30FFFFFF}" CornerRadius="2" Margin="2"/><Border Background="{DynamicResource C_30FFFFFF}" CornerRadius="2" Margin="2"/></UniformGrid>
+                                        </StackPanel>
+                                    </RadioButton>
+                                </UniformGrid>
                             </StackPanel>
                         </Border>
                         <TextBlock Text="Barra de tarefas" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource C_A8A8A8}" Margin="6,12,0,8"/>

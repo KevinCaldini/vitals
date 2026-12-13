@@ -53,6 +53,8 @@ namespace Vitals
         public bool HasBar { get => _hasBar; set { Set(ref _hasBar, value); Raise(nameof(BarVisibility)); } }
         public Visibility BarVisibility => _hasBar ? Visibility.Visible : Visibility.Collapsed;
         public ObservableCollection<StatVM> Stats { get; } = new ObservableCollection<StatVM>();
+        /// <summary>Até 3 números, para o card quadrado da grade.</summary>
+        public List<StatVM> TopStats => Stats.Take(3).ToList();
         List<char> _drives;
         public List<char> Drives { get => _drives; set { _drives = value; Raise(nameof(ExploreVisibility)); } }
         bool _hasDetail;
@@ -72,6 +74,7 @@ namespace Vitals
             {
                 Stats.Clear();
                 foreach (var s in d.Stats) Stats.Add(new StatVM());
+                Raise(nameof(TopStats));
             }
             for (int i = 0; i < d.Stats.Count; i++)
             {
