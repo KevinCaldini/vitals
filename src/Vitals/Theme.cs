@@ -53,7 +53,7 @@ namespace Vitals
             "C_F2F2F2", "C_FFFFFF", "C_A8A8A8", "C_C8C8C8", "C_D6D6D6", "C_D0D0D0", "C_5A5A5A", "C_CFCFCF", "C_9C9C9C", "C_9A9A9A",
             "C_000000", "C_4CC2FF", "C_62CBFF", "C_FFB04C", "C_C9A0FF",
             "C_17FFFFFF", "C_24FFFFFF", "C_1AFFFFFF", "C_14FFFFFF", "C_1FFFFFFF", "C_0AFFFFFF", "C_0FFFFFFF", "C_08FFFFFF",
-            "C_30FFFFFF", "C_80FFFFFF", "C_A0FFFFFF", "C_26000000",
+            "C_30FFFFFF", "C_80FFFFFF", "C_A0FFFFFF", "C_26000000", "C_2C2C2C",
         };
 
         static Color ParseKey(string key)

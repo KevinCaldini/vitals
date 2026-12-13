@@ -485,6 +485,9 @@ namespace Vitals
         static Brush Accent => new SolidColorBrush(Theme.Rgb(0x4C, 0xC2, 0xFF));
         bool _checking;
 
+        public void OpenSettings() => OnSettings(null, null);
+        public void OpenDiagnose() => OnDiagnose(null, null);
+
         void OnSettings(object sender, RoutedEventArgs e)
         {
             _themeLoading = true;

@@ -272,10 +272,50 @@ namespace Vitals
             RefreshTrayIcon();
             _tray.MouseClick += (s, e) =>
             {
-                if (e.Button != Forms.MouseButtons.Left && e.Button != Forms.MouseButtons.Right) return;
-                ToggleFlyout();
+                if (e.Button == Forms.MouseButtons.Left) ToggleFlyout();
+                else if (e.Button == Forms.MouseButtons.Right) ShowTrayMenu();
             };
             _tray.Visible = true;
+        }
+
+        // Menu do botão direito: mesmo padrão dos outros apps (estilo Windows 11, com ícones,
+        // claro ou escuro junto com o tema).
+        Window _menuHost;
+        void ShowTrayMenu()
+        {
+            if (_flyout.IsOpen) _flyout.HideFlyout();
+            var cm = new System.Windows.Controls.ContextMenu
+            {
+                Style = (Style)FindResource("TrayMenu"),
+                Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint,
+            };
+            System.Windows.Controls.MenuItem Mi(string text, string glyph, Action a)
+            {
+                var mi = new System.Windows.Controls.MenuItem { Header = text, Tag = glyph, Style = (Style)FindResource("TrayMenuItem") };
+                mi.Click += (o, e) => Dispatcher.BeginInvoke(a);
+                return mi;
+            }
+            cm.Items.Add(Mi("Abrir o Vitals", "\uEC4A", () => _flyout.ShowFlyout()));
+            cm.Items.Add(Mi("Por que o PC está lento?", "\uE897", () => { _flyout.ShowFlyout(); _flyout.OpenDiagnose(); }));
+            cm.Items.Add(Mi("Configurações", "\uE713", () => { _flyout.ShowFlyout(); _flyout.OpenSettings(); }));
+            cm.Items.Add(new System.Windows.Controls.Separator { Style = (Style)FindResource("TrayMenuSeparator") });
+            cm.Items.Add(Mi("Sair do Vitals", "\uE711", ExitApp));
+
+            // Uma janelinha invisível recebe o foco, para o menu fechar ao clicar fora dele.
+            if (_menuHost == null)
+            {
+                _menuHost = new Window
+                {
+                    WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = System.Windows.Media.Brushes.Transparent,
+                    ShowInTaskbar = false, Topmost = true, Width = 1, Height = 1, Left = -32000, Top = -32000, ResizeMode = ResizeMode.NoResize,
+                };
+            }
+            _menuHost.Show();
+            _menuHost.Activate();
+            try { Native.SetForegroundWindow(new System.Windows.Interop.WindowInteropHelper(_menuHost).Handle); } catch { }
+            cm.Closed += (o, e) => _menuHost?.Hide();
+            cm.PlacementTarget = _menuHost;
+            cm.IsOpen = true;
         }
 
         void ToggleFlyout()
