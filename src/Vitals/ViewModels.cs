@@ -197,6 +197,10 @@ namespace Vitals
 
         string _netDown = "0 KB/s", _netUp = "0 KB/s";
         public string NetDown { get => _netDown; set => Set(ref _netDown, value); }
+        bool _netOffline;
+        public bool NetOffline { get => _netOffline; set { Set(ref _netOffline, value); Raise(nameof(NetAlertVisibility)); Raise(nameof(NetTip)); } }
+        public Visibility NetAlertVisibility => _netOffline ? Visibility.Visible : Visibility.Collapsed;
+        public string NetTip => _netOffline ? "Sem internet. Clique para ver o que aconteceu" : "Internet agora. Clique para ver os detalhes";
         public string NetUp { get => _netUp; set => Set(ref _netUp, value); }
 
         public void Apply(Snapshot s)

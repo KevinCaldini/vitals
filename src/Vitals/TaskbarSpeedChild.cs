@@ -11,6 +11,8 @@ namespace Vitals
         void Stop();
         void ApplyTheme();
         void BringToFront();
+        /// <summary>Clique no contador (abre a página da internet).</summary>
+        Action Clicked { get; set; }
     }
 
     /// <summary>
@@ -31,6 +33,8 @@ namespace Vitals
         volatile bool _reading;
         DateTime _trayReadAt = DateTime.MinValue;
         RECT _lastBar;
+        bool _hover, _tracking;
+        public Action Clicked { get; set; }
 
         /// <summary>Tenta criar o contador dentro da barra. Falso se o Windows não deixar.</summary>
         public bool TryStart()
@@ -93,7 +97,7 @@ namespace Vitals
                     };
                     if (RegisterClassEx(ref wc) == 0) return false;
                 }
-                var h = CreateWindowEx(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, _cls, "", WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS,
+                var h = CreateWindowEx(WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, _cls, "", WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS,
                     0, 0, 1, 1, bar, IntPtr.Zero, GetModuleHandle(null), IntPtr.Zero);
                 if (h == IntPtr.Zero) { Log.Write("contador: CreateWindowEx falhou " + Marshal.GetLastWin32Error()); return false; }
                 _hwnd = h;
@@ -126,7 +130,26 @@ namespace Vitals
                     try { Tick(h, false); } catch { }
                     return IntPtr.Zero;
                 case WM_NCHITTEST:
-                    return (IntPtr)(-1); // HTTRANSPARENT: o clique vai para a barra
+                    return (IntPtr)1; // HTCLIENT: o contador é clicável (abre a página da internet)
+                case WM_MOUSEACTIVATE:
+                    return (IntPtr)3; // MA_NOACTIVATE
+                case WM_MOUSEMOVE:
+                    if (!_tracking)
+                    {
+                        var tme = new TRACKMOUSEEVENT { cbSize = Marshal.SizeOf<TRACKMOUSEEVENT>(), dwFlags = TME_LEAVE, hwndTrack = h };
+                        _tracking = TrackMouseEvent(ref tme);
+                    }
+                    if (!_hover) { _hover = true; try { Tick(h, false); } catch { } }
+                    return IntPtr.Zero;
+                case WM_MOUSELEAVE:
+                    _tracking = false;
+                    if (_hover) { _hover = false; try { Tick(h, false); } catch { } }
+                    return IntPtr.Zero;
+                case WM_LBUTTONUP:
+                    try { Clicked?.Invoke(); } catch { }
+                    return IntPtr.Zero;
+                case WM_LBUTTONDOWN:
+                    return IntPtr.Zero;
                 case WM_CLOSE:
                     DestroyWindow(h);
                     return IntPtr.Zero;
@@ -209,6 +232,13 @@ namespace Vitals
             System.Windows.Media.TextOptions.SetTextHintingMode(dv, System.Windows.Media.TextHintingMode.Fixed);
             using (var dc = dv.RenderOpen())
             {
+                // fundo quase invisível: sem ele, o clique entre as letras passaria para a barra
+                var bg = new System.Windows.Media.SolidColorBrush(_hover
+                    ? (light ? System.Windows.Media.Color.FromArgb(0x14, 0, 0, 0) : System.Windows.Media.Color.FromArgb(0x16, 0xFF, 0xFF, 0xFF))
+                    : System.Windows.Media.Color.FromArgb(1, 0, 0, 0));
+                double left = NetMonitor.Offline ? x - 22 : x - 6;
+                dc.DrawRoundedRectangle(bg, null, new System.Windows.Rect(Math.Max(0, left), 1, wDip - Math.Max(0, left), hDip - 2), 4, 4);
+                if (NetMonitor.Offline) DrawAlert(dc, x - 18, Math.Round(hDip / 2 - 6.5), light);
                 dc.DrawText(fu, new System.Windows.Point(x, top));
                 dc.DrawText(fd, new System.Windows.Point(x, top + lineH));
             }
@@ -241,6 +271,21 @@ namespace Vitals
         }
         System.Windows.Media.Typeface _typeface;
 
+        // triângulo amarelo mostarda com "!" (internet caiu)
+        static void DrawAlert(System.Windows.Media.DrawingContext dc, double x, double y, bool light)
+        {
+            var fill = new System.Windows.Media.SolidColorBrush(light ? System.Windows.Media.Color.FromRgb(0xB8, 0x86, 0x14) : System.Windows.Media.Color.FromRgb(0xD9, 0xAE, 0x4F));
+            var tri = System.Windows.Media.Geometry.Parse("M7,0.8 L13.4,12.2 L0.6,12.2 Z");
+            var pen = new System.Windows.Media.Pen(fill, 1.2) { LineJoin = System.Windows.Media.PenLineJoin.Round };
+            dc.PushTransform(new System.Windows.Media.TranslateTransform(x, y));
+            dc.DrawGeometry(fill, pen, tri);
+            var mark = new System.Windows.Media.SolidColorBrush(light ? System.Windows.Media.Colors.White : System.Windows.Media.Color.FromRgb(0x2C, 0x2C, 0x2C));
+            var mpen = new System.Windows.Media.Pen(mark, 1.5) { StartLineCap = System.Windows.Media.PenLineCap.Round, EndLineCap = System.Windows.Media.PenLineCap.Round };
+            dc.DrawLine(mpen, new System.Windows.Point(7, 4.6), new System.Windows.Point(7, 8.2));
+            dc.DrawEllipse(mark, null, new System.Windows.Point(7, 10.4), 0.85, 0.85);
+            dc.Pop();
+        }
+
         [StructLayout(LayoutKind.Sequential)]
         struct BITMAPINFOHEADER
         {
@@ -263,6 +308,9 @@ namespace Vitals
         [StructLayout(LayoutKind.Sequential, Pack = 1)] struct BLENDFUNCTION { public byte BlendOp, BlendFlags, SourceConstantAlpha, AlphaFormat; }
 
         const uint WM_REFRESH = 0x8001, WM_DESTROY = 0x0002, WM_CLOSE = 0x0010, WM_TIMER = 0x0113, WM_NCHITTEST = 0x0084;
+        const uint WM_MOUSEMOVE = 0x0200, WM_LBUTTONDOWN = 0x0201, WM_LBUTTONUP = 0x0202, WM_MOUSELEAVE = 0x02A3, WM_MOUSEACTIVATE = 0x0021, TME_LEAVE = 2;
+        [StructLayout(LayoutKind.Sequential)] struct TRACKMOUSEEVENT { public int cbSize; public uint dwFlags; public IntPtr hwndTrack; public uint dwHoverTime; }
+        [DllImport("user32.dll")] static extern bool TrackMouseEvent(ref TRACKMOUSEEVENT t);
         const int WS_EX_LAYERED = 0x80000, WS_EX_TRANSPARENT = 0x20, WS_EX_NOACTIVATE = 0x08000000, WS_EX_TOOLWINDOW = 0x80;
         const int WS_CHILD = 0x40000000, WS_VISIBLE = 0x10000000, WS_CLIPSIBLINGS = 0x04000000;
         const uint SWP_NOACTIVATE = 0x10, SWP_SHOWWINDOW = 0x40;

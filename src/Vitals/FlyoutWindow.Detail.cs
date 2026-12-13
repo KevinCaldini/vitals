@@ -18,6 +18,7 @@ namespace Vitals
     {
         static readonly CultureInfo Br = new CultureInfo("pt-BR");
         string _detailKey;
+        public string DetailKey => _detailKey;
         DateTime _detailAt;
         int _energyTab = 2;              // 0 hoje, 1 7 dias, 2 mês
         bool _distOpen;
@@ -42,7 +43,7 @@ namespace Vitals
         public void RefreshDetail()
         {
             if (VM.Page != "detail" || _detailKey == null) return;
-            double every = _detailKey == "energy" ? 5 : 2;
+            double every = _detailKey == "energy" ? 5 : _detailKey == "net" ? 3 : 2;
             if ((DateTime.Now - _detailAt).TotalSeconds < every) return;
             if ((DateTime.Now - LastWheel).TotalSeconds < 1.5) return;   // não redesenha no meio da rolagem
             if (_chartHover) return;                                      // nem com a dica do gráfico aberta
@@ -60,6 +61,7 @@ namespace Vitals
                 if (_detailKey == "energy") RenderEnergy();
                 else if (_detailKey == "cpu") RenderPart(true);
                 else if (_detailKey == "gpu") RenderPart(false);
+                else if (_detailKey == "net") RenderNet();
             }
             catch (Exception ex) { Log.Write("detalhe: " + ex.Message); }
         }
@@ -70,6 +72,7 @@ namespace Vitals
             DetailAdjust.Children.Add(SectionAt("Ajustes", 12));
             if (_detailKey == "energy") EnergyAdjust();
             else if (_detailKey == "cpu" || _detailKey == "gpu") PartAdjust(_detailKey == "cpu");
+            else if (_detailKey == "net") NetAdjust();
         }
 
         // ================= conta de luz =================
@@ -537,6 +540,224 @@ namespace Vitals
             Grid.SetColumn(right, 1);
             g.Children.Add(right);
             return g;
+        }
+
+        // ================= internet =================
+
+        static readonly CultureInfo NetBr = new CultureInfo("pt-BR");
+        (string Isp, string City)? _isp;
+        NetMonitor.LinkInfo _link;
+        DateTime _linkAt;
+        string _speedStatus;
+        bool _ispDone;
+
+        static string Mbps(double v) => v >= 100 ? v.ToString("0", NetBr) + " Mbps" : v.ToString("0.0", NetBr) + " Mbps";
+
+        void RenderNet()
+        {
+            var snap = App.LastSnapshot;
+            bool off = NetMonitor.Offline;
+
+            // provedor e Wi-Fi: lidos fora da tela, uma vez a cada tanto
+            if (_isp == null)
+            {
+                _isp = (null, null);
+                System.Threading.Tasks.Task.Run(async () =>
+                {
+                    var r = await NetMonitor.ProviderAsync();
+                    Dispatcher.BeginInvoke(new Action(() => { _isp = r; _ispDone = true; if (_detailKey == "net") RenderDetailData(); }));
+                });
+            }
+            if ((DateTime.Now - _linkAt).TotalSeconds > 10)
+            {
+                _linkAt = DateTime.Now;
+                System.Threading.Tasks.Task.Run(() =>
+                {
+                    var l = NetMonitor.Link();
+                    Dispatcher.BeginInvoke(new Action(() => { _link = l; }));
+                });
+            }
+
+            // ----- estado -----
+            var head = new Grid();
+            head.ColumnDefinitions.Add(new ColumnDefinition());
+            head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var left = new StackPanel();
+            var stRow = new StackPanel { Orientation = Orientation.Horizontal };
+            stRow.Children.Add(off ? AlertTriangle(16) : (UIElement)new Ellipse { Width = 9, Height = 9, Fill = new SolidColorBrush(Theme.Rgb(0x6C, 0xCB, 0x5F)), VerticalAlignment = VerticalAlignment.Center });
+            stRow.Children.Add(new TextBlock { Text = off ? "Sem internet" : "Conectada", FontSize = 20, FontWeight = FontWeights.SemiBold, Margin = new Thickness(8, 0, 0, 1), VerticalAlignment = VerticalAlignment.Center });
+            left.Children.Add(stRow);
+            string sub = off ? NetMonitor.CauseText(NetMonitor.Cause)
+                : (_isp?.Isp != null ? _isp.Value.Isp + (_isp.Value.City != null ? " · " + _isp.Value.City : "") : _ispDone ? "Provedor não identificado" : "Descobrindo o provedor...");
+            left.Children.Add(new TextBlock { Text = sub, FontSize = 12, Foreground = Gray(0xA8), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });
+            head.Children.Add(left);
+            if (!off && NetMonitor.LatencyMs.HasValue)
+            {
+                var right = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top };
+                right.Children.Add(Small("Resposta (ping)", HorizontalAlignment.Right));
+                right.Children.Add(new TextBlock { Text = Math.Round(NetMonitor.LatencyMs.Value) + " ms", FontSize = 16, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 2, 0, 0) });
+                Grid.SetColumn(right, 1);
+                head.Children.Add(right);
+            }
+            var sp = new StackPanel();
+            sp.Children.Add(head);
+
+            // ----- velocidade agora e conexão -----
+            var stats = new UniformGrid { Columns = 3, Margin = new Thickness(0, 12, 0, 0) };
+            stats.Children.Add(Stat("Baixando agora", snap != null ? NetSpeed.Format(snap.NetDown) : "—"));
+            stats.Children.Add(Stat("Enviando agora", snap != null ? NetSpeed.Format(snap.NetUp) : "—"));
+            string conn = _link == null ? "—" : _link.Wifi ? (_link.Signal.HasValue ? $"Wi-Fi · {_link.Signal}%" : "Wi-Fi") : "Cabo";
+            stats.Children.Add(Stat("Conexão", conn));
+            sp.Children.Add(stats);
+            if (_link != null)
+            {
+                string l = _link.Wifi
+                    ? $"Wi-Fi \"{_link.Name ?? "?"}\"" + (_link.Band != null ? " · " + _link.Band : "") + (_link.LinkMbps.HasValue ? $" · ligação com o roteador a {Mbps(_link.LinkMbps.Value)}" : "")
+                    : "Cabo de rede" + (_link.LinkMbps.HasValue ? $" a {Mbps(_link.LinkMbps.Value)}" : "");
+                sp.Children.Add(new TextBlock { Text = l, FontSize = 11.5, Foreground = Gray(0x9C), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });
+                if (_link.Wifi && _link.Signal < 50)
+                    sp.Children.Add(new TextBlock { Text = "Sinal do Wi-Fi fraco: chegar mais perto do roteador, ou usar cabo, deixa a internet mais rápida e estável.", FontSize = 11.5, Foreground = new SolidColorBrush(Theme.Rgb(0xFF, 0xB0, 0x4C)), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });
+            }
+            var c = Card(sp, off ? new SolidColorBrush(Theme.Argb(0x70, 0xD9, 0xAE, 0x4F)) : null);
+            c.Padding = new Thickness(14, 13, 14, 12);
+            DetailData.Children.Add(c);
+
+            // ----- teste de velocidade e plano -----
+            DetailData.Children.Add(SectionAt("Velocidade do plano", 12));
+            var ts = new StackPanel();
+            var plan = Settings.Current.InternetPlanMbps;
+            var t = NetMonitor.LastTest;
+            if (t != null)
+            {
+                var g = new UniformGrid { Columns = 3 };
+                g.Children.Add(Stat("Download", Mbps(t.DownMbps)));
+                g.Children.Add(Stat("Upload", Mbps(t.UpMbps)));
+                g.Children.Add(Stat("Medido às", t.At.ToString("HH:mm", NetBr)));
+                ts.Children.Add(g);
+                if (plan > 0)
+                {
+                    double pct = t.DownMbps / plan.Value * 100;
+                    string verdict = pct >= 80 ? $"Chegou {pct:0}% do seu plano de {plan} Mbps. Está entregando o que você paga."
+                        : pct >= 50 ? $"Chegou só {pct:0}% do seu plano de {plan} Mbps."
+                        : $"Chegou só {pct:0}% do seu plano de {plan} Mbps. Bem abaixo do contratado.";
+                    var tb = new TextBlock { Text = verdict, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0),
+                        Foreground = pct >= 80 ? Gray(0xBE) : new SolidColorBrush(Theme.Rgb(0xFF, 0xB0, 0x4C)) };
+                    ts.Children.Add(tb);
+                    if (pct < 80 && _link != null && _link.Wifi && _link.LinkMbps < plan * 1.2)
+                        ts.Children.Add(new TextBlock { Text = $"O Wi-Fi deste PC está ligado ao roteador a {Mbps(_link.LinkMbps.Value)}, então ele mesmo limita a velocidade. Pelo cabo, ou mais perto do roteador, a medição fica mais fiel.", FontSize = 11.5, Foreground = Gray(0x9C), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });
+                }
+                else ts.Children.Add(new TextBlock { Text = "Informe o seu plano em Ajustes, logo abaixo, para comparar.", FontSize = 11.5, Foreground = Gray(0x9C), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) });
+            }
+            else ts.Children.Add(new TextBlock { Text = plan > 0 ? $"Seu plano: {plan} Mbps. Meça para ver se a operadora está entregando." : "Meça a velocidade de verdade da sua internet, como nos sites de teste.", FontSize = 12, Foreground = Gray(0xBE), TextWrapping = TextWrapping.Wrap });
+            var btnRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
+            var btn = new Button { Content = NetMonitor.Testing ? "Medindo..." : t == null ? "Medir velocidade" : "Medir de novo", Style = (Style)FindResource("AccentPill"), IsEnabled = !NetMonitor.Testing && !off };
+            btnRow.Children.Add(btn);
+            if (NetMonitor.Testing && _speedStatus != null) btnRow.Children.Add(new TextBlock { Text = _speedStatus, FontSize = 12, Foreground = Gray(0xA8), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) });
+            ts.Children.Add(btnRow);
+            btn.Click += async (s2, e2) =>
+            {
+                _speedStatus = "Começando...";
+                var task = NetMonitor.SpeedTestAsync(msg => Dispatcher.BeginInvoke(new Action(() => { _speedStatus = msg; if (_detailKey == "net") RenderDetailData(); })));
+                RenderDetailData();
+                await task;
+                if (_detailKey == "net") RenderDetailData();
+            };
+            DetailData.Children.Add(Card(ts, null));
+
+            // ----- estabilidade nas últimas 24 h -----
+            DetailData.Children.Add(SectionAt("Estabilidade nas últimas 24 horas", 12));
+            var hours = NetMonitor.Last24h();
+            var bars = new List<(double? V, string Label, string Tip, bool Now, bool Future)>();
+            for (int i = 0; i < hours.Count; i++)
+            {
+                var (h, avg, fails, total) = hours[i];
+                bool now = i == hours.Count - 1;
+                string label = now ? "agora" : i % 4 == 0 ? h.Hour + "h" : "";
+                if (total == 0) { bars.Add((null, label, null, now, false)); continue; }
+                double lossPct = fails * 100.0 / total;
+                string tip = $"{h.Hour}h: " + (avg.HasValue ? $"resposta média de {Math.Round(avg.Value)} ms" : "sem resposta") + (fails > 0 ? $", {lossPct:0}% sem resposta" : "");
+                bars.Add((avg.HasValue ? Math.Min(avg.Value, 300) : 300, label, tip, now, false));
+            }
+            var chartCard = new StackPanel();
+            chartCard.Children.Add(new TextBlock { Text = "Tempo de resposta por hora (quanto mais baixo, melhor).", FontSize = 11.5, Foreground = Gray(0x9C), TextWrapping = TextWrapping.Wrap });
+            chartCard.Children.Add(Chart(bars, 56, 3));
+            var cc = Card(chartCard, null);
+            cc.Padding = new Thickness(14, 11, 14, 8);
+            DetailData.Children.Add(cc);
+
+            // ----- histórico de quedas e oscilações -----
+            DetailData.Children.Add(SectionAt("Quedas e oscilações (7 dias)", 12));
+            var evs = NetMonitor.Events(7);
+            if (evs.Count == 0)
+            {
+                DetailData.Children.Add(new TextBlock { Text = "Nenhuma queda nem oscilação. A internet está estável.", Foreground = Gray(0xA8), FontSize = 12, Margin = new Thickness(6, 0, 6, 4) });
+                return;
+            }
+            var list = new StackPanel();
+            foreach (var e in evs.Take(12))
+            {
+                var row = new Grid { Margin = new Thickness(0, 0, 0, 8) };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(18) });
+                row.ColumnDefinitions.Add(new ColumnDefinition());
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.Children.Add(new Ellipse { Width = 7, Height = 7, Fill = new SolidColorBrush(e.Drop ? Theme.Rgb(0xFF, 0x6B, 0x6B) : Theme.Rgb(0xFF, 0xB0, 0x4C)), VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 5, 0, 0) });
+                var mid = new StackPanel();
+                string what = e.Drop ? (e.Open ? "Sem internet agora" : "Caiu") : "Oscilou (lenta ou falhando)";
+                mid.Children.Add(new TextBlock { Text = what + (e.Drop && e.Cause != NetCause.None ? " · " + NetMonitor.CauseShort(e.Cause) : ""), FontSize = 12.5, FontWeight = FontWeights.SemiBold });
+                mid.Children.Add(new TextBlock { Text = WhenText(e.Start), FontSize = 11.5, Foreground = Gray(0x9C), Margin = new Thickness(0, 1, 0, 0) });
+                Grid.SetColumn(mid, 1);
+                row.Children.Add(mid);
+                var dur = new TextBlock { Text = DurText(e.Duration), FontSize = 12, Foreground = Gray(0xBE), VerticalAlignment = VerticalAlignment.Top };
+                Grid.SetColumn(dur, 2);
+                row.Children.Add(dur);
+                list.Children.Add(row);
+            }
+            var lc = Card(list, null);
+            lc.Padding = new Thickness(14, 11, 14, 3);
+            DetailData.Children.Add(lc);
+        }
+
+        static string WhenText(DateTime d)
+        {
+            string day = d.Date == DateTime.Today ? "Hoje" : d.Date == DateTime.Today.AddDays(-1) ? "Ontem" : Cap(d.ToString("dddd, dd/MM", NetBr));
+            return $"{day} às {d:HH:mm}";
+        }
+
+        static string DurText(TimeSpan t)
+        {
+            if (t.TotalMinutes < 1) return Math.Max(1, (int)t.TotalSeconds) + " s";
+            if (t.TotalHours < 1) return (int)t.TotalMinutes + " min";
+            return $"{(int)t.TotalHours} h {t.Minutes:00} min";
+        }
+
+        static UIElement AlertTriangle(double size)
+        {
+            var g = new Grid { Width = size, Height = size * 0.93, VerticalAlignment = VerticalAlignment.Center };
+            double s = size / 14.0;
+            g.Children.Add(new Path { Data = Geometry.Parse("M7,0.8 L13.4,12.2 L0.6,12.2 Z"), Fill = new SolidColorBrush(Theme.Rgb(0xD9, 0xAE, 0x4F)), Stroke = new SolidColorBrush(Theme.Rgb(0xD9, 0xAE, 0x4F)), StrokeThickness = 1.2, StrokeLineJoin = PenLineJoin.Round, LayoutTransform = new ScaleTransform(s, s) });
+            var mark = Theme.Rgb(0x2C, 0x2C, 0x2C);
+            g.Children.Add(new Path { Data = Geometry.Parse("M7,4.6 V8.2"), Stroke = new SolidColorBrush(mark), StrokeThickness = 1.5, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, LayoutTransform = new ScaleTransform(s, s) });
+            g.Children.Add(new Ellipse { Width = 1.7 * s, Height = 1.7 * s, Fill = new SolidColorBrush(mark), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(6.15 * s, 9.6 * s, 0, 0) });
+            return g;
+        }
+
+        void NetAdjust()
+        {
+            var st = Settings.Current;
+            var tb = new TextBox { Text = st.InternetPlanMbps?.ToString() ?? "", Style = (Style)FindResource("Field"), Width = 70, TextAlignment = TextAlignment.Right };
+            var right = new StackPanel { Orientation = Orientation.Horizontal };
+            right.Children.Add(tb);
+            right.Children.Add(new TextBlock { Text = "Mbps", FontSize = 12.5, Foreground = Gray(0xA8), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) });
+            void Save()
+            {
+                var v = new string((tb.Text ?? "").Where(char.IsDigit).ToArray());
+                st.InternetPlanMbps = int.TryParse(v, out int n) && n > 0 && n < 100000 ? n : (int?)null;
+                st.Save();
+                RenderDetailData();
+            }
+            tb.LostFocus += (s, e) => Save();
+            tb.KeyDown += (s, e) => { if (e.Key == System.Windows.Input.Key.Enter) Save(); };
+            DetailAdjust.Children.Add(Card(SettingRow("Plano de internet", "A velocidade que você contratou da operadora (está na conta ou no app dela). Serve para comparar com a medição.", right), null));
         }
 
         // ================= processador e placa de vídeo =================

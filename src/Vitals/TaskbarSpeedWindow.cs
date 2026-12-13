@@ -18,6 +18,7 @@ namespace Vitals
     public sealed class TaskbarSpeedWindow : Window, ISpeedOverlay
     {
         readonly NetSpeed _net = new NetSpeed();
+        public Action Clicked { get; set; } // esta versão (reserva) deixa o clique passar para a barra
         readonly TextBlock _down = new TextBlock(), _up = new TextBlock();
         readonly DispatcherTimer _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
 

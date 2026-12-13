@@ -712,6 +712,15 @@ namespace Vitals
             else if (it.HasDetail) OpenDetail(it.Key, it.Title);
         }
 
+        void OnNetClick(object sender, RoutedEventArgs e) => OpenDetail("net", "Internet");
+
+        /// <summary>Abre o painel direto na página da internet (clique no contador da barra de tarefas).</summary>
+        public void OpenNetPage()
+        {
+            if (!IsOpen) ShowFlyout();
+            OpenDetail("net", "Internet");
+        }
+
         /// <summary>Abre o painel direto na página do disco (aviso de saúde).</summary>
         public void OpenDiskPage(DiskMetric d)
         {

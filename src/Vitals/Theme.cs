@@ -53,7 +53,7 @@ namespace Vitals
             "C_F2F2F2", "C_FFFFFF", "C_A8A8A8", "C_C8C8C8", "C_D6D6D6", "C_D0D0D0", "C_5A5A5A", "C_CFCFCF", "C_9C9C9C", "C_9A9A9A",
             "C_000000", "C_4CC2FF", "C_62CBFF", "C_FFB04C", "C_C9A0FF",
             "C_17FFFFFF", "C_24FFFFFF", "C_1AFFFFFF", "C_14FFFFFF", "C_1FFFFFFF", "C_0AFFFFFF", "C_0FFFFFFF", "C_08FFFFFF",
-            "C_30FFFFFF", "C_80FFFFFF", "C_A0FFFFFF", "C_26000000", "C_2C2C2C",
+            "C_30FFFFFF", "C_80FFFFFF", "C_A0FFFFFF", "C_26000000", "C_2C2C2C", "C_D9AE4F",
         };
 
         static Color ParseKey(string key)
@@ -79,6 +79,7 @@ namespace Vitals
             [0x5FD4C8] = 0x00796B, // verde-água
             [0x9FB8FF] = 0x3557C4, // azul claro
             [0xFFC857] = 0x9D6B00, // amarelo
+            [0xD9AE4F] = 0x9A6F00, // mostarda (alerta de internet)
             [0xF2C94C] = 0x9D6B00,
         };
 

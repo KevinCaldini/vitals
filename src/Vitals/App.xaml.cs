@@ -107,6 +107,15 @@ namespace Vitals
             SetupStartupWatch();
             ApplyNetSpeed();
 
+            // internet: quedas e oscilações
+            NetMonitor.StateChanged += () => Dispatcher.BeginInvoke(new Action(() =>
+            {
+                _vm.NetOffline = NetMonitor.Offline;
+                RefreshTrayIcon();
+                _speed?.ApplyTheme();
+            }));
+            NetMonitor.Start();
+
             if (show) Dispatcher.BeginInvoke(new Action(() => _flyout.ShowFlyout()), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         }
 
@@ -187,10 +196,18 @@ namespace Vitals
                     var child = new TaskbarSpeedChild();
                     if (child.TryStart()) _speed = child;
                     else { _speed = new TaskbarSpeedWindow(); _speed.Start(); }
+                    // clique no contador: abre direto a página da internet (ou fecha, se já estava nela)
+                    _speed.Clicked = () => Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        bool justClosedOnNet = (DateTime.Now - _flyout.LastHidden).TotalMilliseconds < 400 && _vm.Page == "detail" && _flyout.DetailKey == "net";
+                        if (_flyout.IsOpen && _vm.Page == "detail" && _flyout.DetailKey == "net") _flyout.HideFlyout();
+                        else if (!justClosedOnNet) _flyout.OpenNetPage();
+                    }));
                 }
                 else _speed.Start();
             }
             else _speed?.Stop();
+            RefreshTrayIcon();
         }
 
         // ---------------- alerta de temperatura ----------------
@@ -351,6 +368,26 @@ namespace Vitals
             _flyout.ShowFlyout();
         }
 
+        /// <summary>Triângulo de alerta (amarelo mostarda com "!") para quando a internet cai.</summary>
+        public static void DrawAlert(Graphics g, float x, float y, float w)
+        {
+            float h = w * 0.9f;
+            var mustard = Color.FromArgb(0xD9, 0xAE, 0x4F);
+            using (var path = new GraphicsPath())
+            {
+                path.AddPolygon(new[] { new PointF(x + w / 2, y), new PointF(x + w, y + h), new PointF(x, y + h) });
+                using var outline = new Pen(Color.FromArgb(160, 0, 0, 0), Math.Max(1f, w * 0.08f)) { LineJoin = LineJoin.Round };
+                g.DrawPath(outline, path);
+                using var fill = new SolidBrush(mustard);
+                g.FillPath(fill, path);
+            }
+            using var mark = new Pen(Color.FromArgb(0x2C, 0x2C, 0x2C), Math.Max(1.2f, w * 0.12f)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            g.DrawLine(mark, x + w / 2, y + h * 0.36f, x + w / 2, y + h * 0.62f);
+            float d = Math.Max(1.2f, w * 0.12f);
+            using var dot = new SolidBrush(Color.FromArgb(0x2C, 0x2C, 0x2C));
+            g.FillEllipse(dot, x + w / 2 - d / 2, y + h * 0.74f, d, d);
+        }
+
         void RefreshTrayIcon()
         {
             if (_tray == null) return;
@@ -362,12 +399,13 @@ namespace Vitals
             }
             catch { }
             var old = _trayIcon;
-            _trayIcon = DrawGauge(Forms.SystemInformation.SmallIconSize.Width, lightTaskbar ? Color.FromArgb(28, 28, 28) : Color.White);
+            bool badge = NetMonitor.Offline && !(Settings.Current.ShowNetSpeed && _speed != null);
+            _trayIcon = DrawGauge(Forms.SystemInformation.SmallIconSize.Width, lightTaskbar ? Color.FromArgb(28, 28, 28) : Color.White, badge);
             _tray.Icon = _trayIcon;
             if (old != null) { Native.DestroyIcon(old.Handle); old.Dispose(); }
         }
 
-        static Icon DrawGauge(int size, Color color)
+        static Icon DrawGauge(int size, Color color, bool alert = false)
         {
             if (size < 16) size = 16;
             using var bmp = new Bitmap(size, size);
@@ -390,6 +428,7 @@ namespace Vitals
                 float r = pen * 0.95f;
                 using (var br = new SolidBrush(color))
                     g.FillEllipse(br, cx - r, cy - r, 2 * r, 2 * r);
+                if (alert) DrawAlert(g, s * 0.40f, s * 0.42f, s * 0.60f);
             }
             return Icon.FromHandle(bmp.GetHicon());
         }

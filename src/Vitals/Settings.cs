@@ -13,7 +13,8 @@ namespace Vitals
         public string CardLayout { get; set; }            // "list" (padrão) ou "grid" (quadrados, 2 por linha)
         public bool AutoUpdate { get; set; } = true;      // procura e baixa versões novas sozinho
         public string LastRunVersion { get; set; }        // para avisar "Vitals atualizado"
-        public bool ShowNetSpeed { get; set; } = true;    // velocidade da internet na barra de tarefas
+        public bool ShowNetSpeed { get; set; } = true;
+        public int? InternetPlanMbps { get; set; }       // plano contratado (Mbps), informado pelo usuário    // velocidade da internet na barra de tarefas
         public bool TempAlerts { get; set; } = true;      // avisa quando a CPU ou a GPU passam do limite
         public int? CpuTempLimit { get; set; }            // null = automático
         public int? GpuTempLimit { get; set; }            // null = automático
