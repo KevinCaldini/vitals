@@ -63,9 +63,10 @@ namespace Vitals
             {
                 do
                 {
-                    if (info.fConnected)
+                    string addr = (info.Address & 0xFFFFFFFFFFFF).ToString("X12");
+                    bool connected = info.fConnected || devs.Any(d => d.Connected && d.Id.StartsWith("BTHENUM\\DEV_" + addr));
+                    if (connected)
                     {
-                        string addr = (info.Address & 0xFFFFFFFFFFFF).ToString("X12");
                         var kind = KindFromClass(info.ulClassofDevice) ?? KindFromName(info.szName);
                         int pct = -1;
                         foreach (var d in devs)
@@ -177,9 +178,11 @@ namespace Vitals
 
         // ---------- dispositivos do Windows (SetupAPI) ----------
 
-        sealed class Dev { public string Id, Name, Class; public int Battery = -1; }
+        sealed class Dev { public string Id, Name, Class; public int Battery = -1; public bool Connected; }
 
         static readonly DEVPROPKEY PK_Battery = new DEVPROPKEY(new Guid("104EA319-6EE2-4701-BD47-8DDBF425BBE5"), 2);
+        // "está conectado" que o Windows guarda no nó BTHENUM\DEV_<endereço>
+        static readonly DEVPROPKEY PK_Connected = new DEVPROPKEY(new Guid("83DA6326-97A6-4088-9453-A1923F573B29"), 15);
         static readonly DEVPROPKEY PK_FriendlyName = new DEVPROPKEY(new Guid("a45c254e-df1c-4efd-8020-67d146a850e0"), 14);
         static readonly DEVPROPKEY PK_Class = new DEVPROPKEY(new Guid("a45c254e-df1c-4efd-8020-67d146a850e0"), 9);
         static readonly DEVPROPKEY PK_Name = new DEVPROPKEY(new Guid("b725f130-47ef-101a-a5f1-02608c9eebac"), 10);
@@ -208,6 +211,8 @@ namespace Vitals
                     };
                     var b = PropBytes(set, ref di, PK_Battery);
                     if (b != null && b.Length >= 1) d.Battery = b[0];
+                    var c = PropBytes(set, ref di, PK_Connected);
+                    d.Connected = c != null && c.Length >= 1 && c[0] != 0;
                     result.Add(d);
                 }
             }
