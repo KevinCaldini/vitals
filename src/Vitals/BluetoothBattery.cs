@@ -14,6 +14,7 @@ namespace Vitals
         public string Name;
         public PeripheralKind Kind;
         public int Percent;
+        public bool Charging;
     }
 
     /// <summary>
@@ -32,10 +33,11 @@ namespace Vitals
             var list = new List<PeripheralInfo>();
             List<Dev> devs;
             try { devs = AllDevices(); }
-            catch (Exception ex) { Log.Write("bt: " + ex.Message); return list; }
+            catch (Exception ex) { Log.Write("bt: " + ex.Message); devs = new List<Dev>(); }
 
             try { ReadClassic(devs, list); } catch (Exception ex) { Log.Write("bt clássico: " + ex.Message); }
             try { ReadLowEnergy(devs, list); } catch (Exception ex) { Log.Write("bt le: " + ex.Message); }
+            try { list.AddRange(WirelessReceivers.Read()); } catch (Exception ex) { Log.Write("receptor: " + ex.Message); }
 
             var sig = string.Join(", ", list.Select(p => $"{p.Name} ({p.Kind}) {p.Percent}%"));
             if (sig != _lastLog)

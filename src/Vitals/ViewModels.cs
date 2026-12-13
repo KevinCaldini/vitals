@@ -89,7 +89,8 @@ namespace Vitals
     /// <summary>Mini card do rodapé: bolinha de estado, ícone do aparelho e bateria.</summary>
     public sealed class PeripheralVM : Bindable
     {
-        string _name; int _percent; PeripheralKind _kind;
+        string _name; int _percent; PeripheralKind _kind; bool _charging;
+        public bool Charging { get => _charging; set { Set(ref _charging, value); Raise(nameof(Tooltip)); } }
         public string Address { get; set; }
         public string Name { get => _name; set { Set(ref _name, value); Raise(nameof(Tooltip)); } }
         public PeripheralKind Kind { get => _kind; set { Set(ref _kind, value); Raise(nameof(Glyph)); } }
@@ -99,7 +100,7 @@ namespace Vitals
             set { Set(ref _percent, value); Raise(nameof(PercentText)); Raise(nameof(DotBrush)); Raise(nameof(Tooltip)); }
         }
         public string PercentText => _percent + "%";
-        public string Tooltip => $"{_name}\nBateria: {_percent}%";
+        public string Tooltip => $"{_name}\nBateria: {_percent}%" + (_charging ? " (carregando)" : "");
         public string Glyph => _kind switch
         {
             PeripheralKind.Mouse => "\uE962",
@@ -142,7 +143,7 @@ namespace Vitals
                 PeripheralVM vm;
                 if (at < 0) { vm = new PeripheralVM { Address = info.Address }; Peripherals.Insert(Math.Min(i, Peripherals.Count), vm); }
                 else { vm = Peripherals[at]; if (at != i && i < Peripherals.Count) Peripherals.Move(at, i); }
-                vm.Name = info.Name; vm.Kind = info.Kind; vm.Percent = info.Percent;
+                vm.Name = info.Name; vm.Kind = info.Kind; vm.Percent = info.Percent; vm.Charging = info.Charging;
             }
         }
 
