@@ -1,5 +1,11 @@
 # Notas de atualização do Vitals
 
+## 1.4.0
+- Novo: modo claro. Por padrão o Vitals fica claro ou escuro junto com o Windows. Na engrenagem, em Aparência, dá para escolher Automático, Claro ou Escuro.
+- Novo: layout em grade. Os cards viram quadrados, dois por linha, com o modelo, a barra e os números principais. Escolha entre Lista e Grade na engrenagem, em Aparência, olhando as miniaturas.
+- Novo: "Limpar arquivos temporários" no fim de "Por que o PC está lento?". Mostra quanto dá para liberar e apaga o que tem em %TEMP%, C:\Windows\Temp e Prefetch. O que estiver em uso é pulado sozinho, sem janela de erro.
+- Novo: menu no botão direito do ícone perto do relógio, no estilo do Windows 11: Abrir o Vitals, Por que o PC está lento?, Configurações e Sair do Vitals.
+
 ## 1.3.0
 - Novo: card "Conta de luz", que mostra quanto o PC está gastando agora e quanto gastou hoje, nos últimos 7 dias e no mês, em reais.
 - Novo: na setinha da Conta de luz aparecem um gráfico por hora, por dia da semana ou por dia do mês, a previsão de quanto o mês vai fechar e "O que mais pesa", com o jogo, o navegador, o PC ligado parado de madrugada e os outros programas.
