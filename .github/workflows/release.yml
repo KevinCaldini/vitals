@@ -1,0 +1,28 @@
+name: Release
+
+# Cria o Release do Vitals no GitHub quando updates/latest.json muda na main.
+on:
+  push:
+    branches: [main]
+    paths: [updates/latest.json]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Criar Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(jq -r .version updates/latest.json)
+          FILE=$(jq -r .file updates/latest.json)
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "v$VERSION já existe"; exit 0
+          fi
+          awk -v v="## $VERSION" '$0==v{f=1;next} /^## /{f=0} f' CHANGELOG.md > notes.md
+          gh release create "v$VERSION" "updates/$FILE" --title "Vitals $VERSION" --notes-file notes.md --latest
