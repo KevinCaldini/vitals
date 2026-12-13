@@ -1,5 +1,13 @@
 # Notas de atualização do Vitals
 
+## 1.5.0
+- Novo: bateria dos fones, mouses, teclados e controles sem fio no rodapé do painel. Cada aparelho ganha um mini card com uma bolinha verde, amarela ou vermelha, o ícone e a porcentagem. Passando o mouse aparece o nome do aparelho e se ele está carregando.
+- Funciona com aparelhos Bluetooth e com receptores USB da Logitech (Unifying, Bolt e Lightspeed), Razer, SteelSeries, HyperX, MCHOSE, Delux, Attack Shark, Inphic e outros que informam a bateria pelo padrão do USB. O Vitals só pergunta a bateria e não muda nada no aparelho.
+- Novo: card "Saúde do disco" na setinha de cada HD, SSD e NVMe. Mostra se o disco está Saudável, pede Atenção ou tem Risco de falha, com a vida útil restante, os setores com defeito, o tempo ligado e o que fazer, em português simples.
+- Novo: aviso com antecedência. O Vitals confere os discos a cada 6 horas e avisa quando algum piora, sugerindo o backup antes que o disco pare.
+- Visual: todas as dicas do painel usam a caixinha escura do Vitals no lugar da caixa branca do Windows.
+- O botão "Abrir Gerenciador de Tarefas" saiu do rodapé. Ele continua em "Por que o PC está lento?".
+
 ## 1.4.0
 - Novo: modo claro. Por padrão o Vitals fica claro ou escuro junto com o Windows. Na engrenagem, em Aparência, dá para escolher Automático, Claro ou Escuro.
 - Novo: layout em grade. Os cards viram quadrados, dois por linha, com o modelo, a barra e os números principais. Escolha entre Lista e Grade na engrenagem, em Aparência, olhando as miniaturas.
