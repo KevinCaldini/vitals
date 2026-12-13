@@ -303,9 +303,14 @@ namespace Vitals
 
                 var st = MatchStorage(storages, d.Name);
                 double? dTemp = null, dAct = null;
+                double? spare = null, spareThr = null, pctUsed = null, life = null;
                 if (st != null)
                 {
                     var all = AllSensors(st).ToList();
+                    double? Lv(string name) => all.FirstOrDefault(x => x.SensorType == SensorType.Level && x.Value.HasValue
+                        && x.Name.Equals(name, StringComparison.OrdinalIgnoreCase))?.Value;
+                    spare = Lv("Available Spare"); spareThr = Lv("Available Spare Threshold");
+                    pctUsed = Lv("Percentage Used"); life = Lv("Remaining Life");
                     var temps = all.Where(s => s.SensorType == SensorType.Temperature && s.Value > 0 && s.Value < 120).ToList();
                     dTemp = Pick(temps, "Composite Temperature", "Temperature") ?? temps.FirstOrDefault()?.Value;
                     dAct = Pick(all.Where(s => s.SensorType == SensorType.Load).ToList(), "Total Activity");
@@ -337,7 +342,11 @@ namespace Vitals
                 item.Stats.Add(new StatData(d.Letters.Count == 1 ? "Unidade" : "Unidades",
                     d.Letters.Count > 0 ? string.Join("  ", d.Letters.Select(c => c + ":")) : "Nenhuma"));
                 snap.Items.Add(item);
-                snap.Disks.Add(new DiskMetric { Name = d.Name, IsHdd = hdd, Activity = dAct, Letters = new List<char>(d.Letters) });
+                snap.Disks.Add(new DiskMetric
+                {
+                    Name = d.Name, Number = d.Number, IsHdd = hdd, IsNvme = nvme, Activity = dAct, Letters = new List<char>(d.Letters),
+                    Spare = spare, SpareThreshold = spareThr, PercentUsed = pctUsed, RemainingLife = life,
+                });
             }
 
             string cpuName = cpu?.Name ?? "";

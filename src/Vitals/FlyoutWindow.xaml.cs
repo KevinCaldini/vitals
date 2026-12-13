@@ -712,6 +712,14 @@ namespace Vitals
             else if (it.HasDetail) OpenDetail(it.Key, it.Title);
         }
 
+        /// <summary>Abre o painel direto na página do disco (aviso de saúde).</summary>
+        public void OpenDiskPage(DiskMetric d)
+        {
+            if (d == null || d.Letters.Count == 0) return;
+            if (!IsOpen) ShowFlyout();
+            OpenSpacePage(d.Letters, d.IsNvme ? "SSD NVMe" : d.IsHdd ? "Disco Rígido" : "SSD");
+        }
+
         async void OpenSpacePage(System.Collections.Generic.List<char> drives, string title)
         {
             if (VM.EditMode) EndEdit();
@@ -731,6 +739,8 @@ namespace Vitals
             head.Children.Add(new ProgressBar { Style = (Style)FindResource("Bar"), Value = total > 0 ? used * 100.0 / total : 0, Margin = new Thickness(0, 8, 0, 0) });
             head.Children.Add(new TextBlock { Text = $"{Bytes(free)} livres", Foreground = Gray(0xA8), FontSize = 11.5, Margin = new Thickness(0, 6, 0, 0) });
             SpaceList.Children.Add(head);
+            var disk = App.LastSnapshot?.Disks?.FirstOrDefault(x => x.Letters.Intersect(drives).Any());
+            if (disk != null) SpaceList.Children.Add(HealthCard(disk));
             var status = new TextBlock { Text = "Procurando as pastas...", Foreground = Gray(0xA8), FontSize = 11.5, Margin = new Thickness(6, 0, 6, 8) };
             SpaceList.Children.Add(status);
             var rows = new StackPanel();
@@ -974,6 +984,94 @@ namespace Vitals
         });
 
         // Limpar arquivos temporários (%TEMP%, Windows\Temp e Prefetch).
+        // ---------------- saúde do disco ----------------
+
+        static Brush LevelBrush(HealthLevel l) => new SolidColorBrush(l switch
+        {
+            HealthLevel.Good => Theme.Rgb(0x6C, 0xCB, 0x5F),
+            HealthLevel.Attention => Theme.Rgb(0xFF, 0xB0, 0x4C),
+            HealthLevel.Risk => Theme.Rgb(0xFF, 0x6B, 0x6B),
+            _ => Theme.Rgb(0x9C, 0x9C, 0x9C),
+        });
+
+        /// <summary>Card "Saúde do disco" no topo da página do disco (a leitura é feita fora da tela).</summary>
+        UIElement HealthCard(DiskMetric disk)
+        {
+            const double indent = 20;
+            var sp = new StackPanel();
+            var head = new Grid();
+            head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(indent) });
+            head.ColumnDefinitions.Add(new ColumnDefinition());
+            head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var dot = new Ellipse { Width = 9, Height = 9, Fill = LevelBrush(HealthLevel.Unknown), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 5, 0, 0) };
+            head.Children.Add(dot);
+            var t = new TextBlock { Text = "Saúde do disco", FontSize = 13, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
+            Grid.SetColumn(t, 1);
+            head.Children.Add(t);
+            var state = new TextBlock { Text = "Verificando...", FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = Gray(0xA8) };
+            Grid.SetColumn(state, 2);
+            head.Children.Add(state);
+            sp.Children.Add(head);
+            var body = new StackPanel { Margin = new Thickness(indent, 0, 0, 0) };
+            sp.Children.Add(body);
+            var card = Card(sp, null);
+            card.Margin = new Thickness(0, 0, 0, 12);
+
+            async void Load()
+            {
+                DiskHealthInfo h = null;
+                try { h = await System.Threading.Tasks.Task.Run(() => DiskHealth.Get(disk)); } catch { }
+                if (h == null) { state.Text = "Sem informações"; return; }
+                var brush = LevelBrush(h.Level);
+                dot.Fill = brush;
+                state.Text = h.LevelText;
+                state.Foreground = h.Level == HealthLevel.Unknown ? Gray(0xA8) : brush;
+                if (h.Level >= HealthLevel.Attention) card.BorderBrush = new SolidColorBrush(Theme.Argb(0x60, ((SolidColorBrush)brush).Color.R, ((SolidColorBrush)brush).Color.G, ((SolidColorBrush)brush).Color.B));
+
+                body.Children.Add(new TextBlock { Text = h.Advice, TextWrapping = TextWrapping.Wrap, Foreground = Gray(0xBE), FontSize = 12, LineHeight = 17, Margin = new Thickness(0, 5, 0, 0) });
+
+                // números principais
+                var stats = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
+                if (h.LifeLeft.HasValue) stats.Children.Add(HealthStat("Vida útil", h.LifeLeft + "% restante"));
+                if (disk.IsHdd || h.Reallocated.HasValue)
+                    stats.Children.Add(HealthStat("Setores com defeito", ((h.Reallocated ?? 0) + (h.Pending ?? 0) + (h.Uncorrectable ?? 0)).ToString("N0", new System.Globalization.CultureInfo("pt-BR"))));
+                if (h.PowerOnHours.HasValue) stats.Children.Add(HealthStat("Tempo ligado", PowerOn(h.PowerOnHours.Value)));
+                if (stats.Children.Count > 0) body.Children.Add(stats);
+
+                // o que foi encontrado
+                foreach (var f in h.Findings)
+                {
+                    var row = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
+                    var title = new StackPanel { Orientation = Orientation.Horizontal };
+                    title.Children.Add(new Ellipse { Width = 6, Height = 6, Fill = LevelBrush(f.Level), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 1, 7, 0) });
+                    title.Children.Add(new TextBlock { Text = f.Title, FontSize = 12, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+                    row.Children.Add(title);
+                    row.Children.Add(new TextBlock { Text = f.Detail, TextWrapping = TextWrapping.Wrap, Foreground = Gray(0xA8), FontSize = 11.5, LineHeight = 16, Margin = new Thickness(13, 2, 0, 0) });
+                    body.Children.Add(row);
+                }
+            }
+            Load();
+            return card;
+        }
+
+        static UIElement HealthStat(string label, string value)
+        {
+            var sp = new StackPanel { Margin = new Thickness(0, 0, 18, 0) };
+            sp.Children.Add(new TextBlock { Text = label, FontSize = 11, Foreground = Gray(0x9C) });
+            sp.Children.Add(new TextBlock { Text = value, FontSize = 13, Margin = new Thickness(0, 2, 0, 0) });
+            return sp;
+        }
+
+        static string PowerOn(long hours)
+        {
+            if (hours < 48) return hours + (hours == 1 ? " hora" : " horas");
+            long days = hours / 24;
+            if (days < 60) return days + " dias";
+            double years = days / 365.0;
+            if (years < 1) return (days / 30) + " meses";
+            return years.ToString(years < 10 ? "0.#" : "0", new System.Globalization.CultureInfo("pt-BR")) + (years < 2 ? " ano" : " anos");
+        }
+
         UIElement CleanCard()
         {
             const double indent = 20;

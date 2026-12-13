@@ -44,9 +44,11 @@ namespace Vitals
 
     public sealed class DiskMetric
     {
-        public string Name;
-        public bool IsHdd;
+        public string Name, Number;
+        public bool IsHdd, IsNvme;
         public double? Activity;
+        // sensores de saúde (LibreHardwareMonitor): NVMe e alguns SSDs SATA
+        public double? Spare, SpareThreshold, PercentUsed, RemainingLife;
         public List<char> Letters = new List<char>();
     }
 }

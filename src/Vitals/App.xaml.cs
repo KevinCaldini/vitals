@@ -139,8 +139,29 @@ namespace Vitals
                 if (_updateBalloon) InstallUpdate();
                 else if (_startupBalloon) { _flyout.OpenStartupPage(PendingStartup); }
                 else if (_tempBalloon && !_flyout.IsOpen) { _flyout.ShowFlyout(); }
+                else if (_diskBalloon != null) { var d = _diskBalloon; _diskBalloon = null; _flyout.OpenDiskPage(d); }
             };
-            _tray.BalloonTipClosed += (s, e) => { _updateBalloon = false; _startupBalloon = false; _tempBalloon = false; };
+            _tray.BalloonTipClosed += (s, e) => { _updateBalloon = false; _startupBalloon = false; _tempBalloon = false; _diskBalloon = null; };
+            // saúde dos discos: confere 3 minutos depois de abrir e depois a cada 6 horas; avisa só quando piora
+            _diskTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMinutes(3) };
+            _diskTimer.Tick += async (s, e) =>
+            {
+                _diskTimer.Interval = TimeSpan.FromHours(6);
+                var disks = LastSnapshot?.Disks?.ToList();
+                if (disks == null || disks.Count == 0) return;
+                System.Collections.Generic.List<DiskHealthInfo> worse = null;
+                try { worse = await System.Threading.Tasks.Task.Run(() => DiskHealth.CheckForAlerts(disks)); } catch (Exception ex) { Log.Write("saúde do disco: " + ex.Message); }
+                var h = worse?.OrderByDescending(x => x.Level).FirstOrDefault();
+                if (h == null) return;
+                var disk = disks.FirstOrDefault(x => x.Number == h.Number);
+                string name = disk?.Letters.Count > 0 ? "O disco " + string.Join(" ", disk.Letters.Select(c => c + ":")) : "Um dos discos";
+                if (h.Level == HealthLevel.Risk)
+                    ShowBalloon($"{name} pode falhar em breve", "Faça backup dos seus arquivos importantes agora. Clique aqui para ver o que o disco informou.", false);
+                else
+                    ShowBalloon($"{name} mostrou sinais de desgaste", "Ainda funciona, mas vale manter uma cópia dos arquivos importantes. Clique aqui para ver os detalhes.", false);
+                _diskBalloon = disk;
+            };
+            _diskTimer.Start();
             // primeira verificação alguns segundos depois de abrir, depois a cada 6 horas
             _updateTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
             _updateTimer.Tick += async (s, e) =>
@@ -175,6 +196,8 @@ namespace Vitals
         // ---------------- alerta de temperatura ----------------
 
         bool _tempBalloon;
+        DiskMetric _diskBalloon;
+        System.Windows.Threading.DispatcherTimer _diskTimer;
         int _cpuHot, _gpuHot;
         DateTime _cpuAlertAt = DateTime.MinValue, _gpuAlertAt = DateTime.MinValue;
 
@@ -254,6 +277,7 @@ namespace Vitals
             _updateBalloon = update;
             _startupBalloon = false;
             _tempBalloon = false;
+            _diskBalloon = null;
             try { _tray.ShowBalloonTip(8000, title, text, Forms.ToolTipIcon.None); } catch { }
         }
 
