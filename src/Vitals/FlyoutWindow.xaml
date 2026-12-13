@@ -688,9 +688,31 @@
                 <!-- rodapé -->
                 <Border Grid.Row="2" Background="{DynamicResource C_26000000}" BorderBrush="{DynamicResource C_14FFFFFF}" BorderThickness="0,1,0,0">
                     <Grid Margin="10,8">
-                        <Button Style="{StaticResource FooterLink}" Content="Abrir Gerenciador de Tarefas"
-                                HorizontalAlignment="Left" Click="OnTaskManager"/>
-                        <Button Style="{StaticResource FooterLink}" Content="Sair do Vitals"
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <!-- bateria dos fones, mouses e teclados Bluetooth conectados -->
+                        <ItemsControl ItemsSource="{Binding Peripherals}" VerticalAlignment="Center" Margin="2,0,8,0" Focusable="False" ClipToBounds="True">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1"
+                                            CornerRadius="4" Padding="7,3,8,3" Margin="0,0,6,0" ToolTip="{Binding Tooltip}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Ellipse Width="7" Height="7" Fill="{Binding DotBrush}" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14"
+                                                       Foreground="{DynamicResource C_D0D0D0}" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                            <TextBlock Text="{Binding PercentText}" FontSize="12" Foreground="{DynamicResource C_F2F2F2}"
+                                                       VerticalAlignment="Center" Margin="7,0,0,0"/>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Button Grid.Column="1" Style="{StaticResource FooterLink}" Content="Sair do Vitals"
                                 HorizontalAlignment="Right" Click="OnExit"/>
                     </Grid>
                 </Border>

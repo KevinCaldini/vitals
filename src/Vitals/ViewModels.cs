@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -85,9 +86,65 @@ namespace Vitals
         }
     }
 
+    /// <summary>Mini card do rodapé: bolinha de estado, ícone do aparelho e bateria.</summary>
+    public sealed class PeripheralVM : Bindable
+    {
+        string _name; int _percent; PeripheralKind _kind;
+        public string Address { get; set; }
+        public string Name { get => _name; set { Set(ref _name, value); Raise(nameof(Tooltip)); } }
+        public PeripheralKind Kind { get => _kind; set { Set(ref _kind, value); Raise(nameof(Glyph)); } }
+        public int Percent
+        {
+            get => _percent;
+            set { Set(ref _percent, value); Raise(nameof(PercentText)); Raise(nameof(DotBrush)); Raise(nameof(Tooltip)); }
+        }
+        public string PercentText => _percent + "%";
+        public string Tooltip => $"{_name}\nBateria: {_percent}%";
+        public string Glyph => _kind switch
+        {
+            PeripheralKind.Mouse => "\uE962",
+            PeripheralKind.Keyboard => "\uE765",
+            PeripheralKind.Gamepad => "\uE7FC",
+            _ => "\uE7F6",
+        };
+        // verde: 50% ou mais; amarelo: 20 a 49%; vermelho: abaixo de 20%
+        public Brush DotBrush
+        {
+            get
+            {
+                var c = _percent >= 50 ? Theme.Rgb(0x6C, 0xCB, 0x5F) : _percent >= 20 ? Theme.Rgb(0xFF, 0xC8, 0x57) : Theme.Rgb(0xFF, 0x6B, 0x6B);
+                var b = new SolidColorBrush(c); b.Freeze(); return b;
+            }
+        }
+        public void RefreshBrush() => Raise(nameof(DotBrush));
+    }
+
     public sealed class FlyoutVM : Bindable
     {
-        public void RefreshTheme() { foreach (var it in Items) foreach (var st in it.Stats) st.RefreshBrush(); }
+        public void RefreshTheme()
+        {
+            foreach (var it in Items) foreach (var st in it.Stats) st.RefreshBrush();
+            foreach (var p in Peripherals) p.RefreshBrush();
+        }
+
+        public ObservableCollection<PeripheralVM> Peripherals { get; } = new ObservableCollection<PeripheralVM>();
+
+        /// <summary>Atualiza os mini cards mantendo a ordem e sem recriar os que já existem.</summary>
+        public void ApplyPeripherals(List<PeripheralInfo> list)
+        {
+            for (int i = Peripherals.Count - 1; i >= 0; i--)
+                if (!list.Exists(p => p.Address == Peripherals[i].Address)) Peripherals.RemoveAt(i);
+            for (int i = 0; i < list.Count; i++)
+            {
+                var info = list[i];
+                int at = -1;
+                for (int j = 0; j < Peripherals.Count; j++) if (Peripherals[j].Address == info.Address) { at = j; break; }
+                PeripheralVM vm;
+                if (at < 0) { vm = new PeripheralVM { Address = info.Address }; Peripherals.Insert(Math.Min(i, Peripherals.Count), vm); }
+                else { vm = Peripherals[at]; if (at != i && i < Peripherals.Count) Peripherals.Move(at, i); }
+                vm.Name = info.Name; vm.Kind = info.Kind; vm.Percent = info.Percent;
+            }
+        }
 
         bool _loading = true, _edit; string _notice;
         List<string> _order = Settings.LoadOrder();

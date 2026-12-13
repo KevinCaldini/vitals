@@ -62,6 +62,7 @@ namespace Vitals
             Native.GetCursorPos(out _anchor);
             bool wasVisible = IsVisible;
             if (!wasVisible && App.LastSnapshot != null) VM.Apply(App.LastSnapshot);
+            if (!wasVisible) RefreshPeripherals(false);
             try
             {
                 var scr = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(_anchor.X, _anchor.Y));
@@ -110,6 +111,33 @@ namespace Vitals
                 return;
             }
             HideFlyout();
+        }
+
+        // ---------- bateria dos aparelhos Bluetooth (rodapé) ----------
+        System.Windows.Threading.DispatcherTimer _btTimer;
+        DateTime _btLast = DateTime.MinValue;
+        int _btBusy;
+
+        /// <summary>Lê a bateria dos aparelhos numa linha separada (a leitura do Bluetooth pode demorar).</summary>
+        public void RefreshPeripherals(bool force)
+        {
+            if (_btTimer == null)
+            {
+                _btTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+                _btTimer.Tick += (_, __) => { if (IsVisible) RefreshPeripherals(true); };
+                _btTimer.Start();
+            }
+            if (!force && (DateTime.Now - _btLast).TotalSeconds < 15) return;
+            if (System.Threading.Interlocked.Exchange(ref _btBusy, 1) == 1) return;
+            _btLast = DateTime.Now;
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                System.Collections.Generic.List<PeripheralInfo> list = null;
+                try { list = BluetoothBattery.Read(); }
+                catch (Exception ex) { Log.Write("bt: " + ex.Message); }
+                finally { System.Threading.Interlocked.Exchange(ref _btBusy, 0); }
+                if (list != null) Dispatcher.BeginInvoke(new Action(() => VM.ApplyPeripherals(list)));
+            });
         }
 
         public void HideFlyout()
