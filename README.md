@@ -9,12 +9,20 @@
 
 <table>
 <tr>
-<td width="50%"><img src="docs/telas/conta-de-luz.jpg" alt="Conta de luz"><br><b>Conta de luz</b>: quanto o PC gastou no mês, a previsão e o que mais pesa.</td>
-<td width="50%"><img src="docs/telas/lento.jpg" alt="Por que o PC está lento?"><br><b>Por que o PC está lento?</b>: o culpado do momento e o que fazer.</td>
+<td width="50%"><img src="docs/telas/grade.jpg" alt="Layout em grade"><br><b>Layout em grade</b>: cards quadrados, dois por linha. Escolha entre lista e grade na engrenagem.</td>
+<td width="50%"><img src="docs/telas/modo-claro.jpg" alt="Modo claro"><br><b>Modo claro</b>: fica claro ou escuro junto com o Windows, ou do jeito que você escolher.</td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/telas/espaco.jpg" alt="O que ocupa espaço no disco"><br><b>Espaço no disco</b>: jogos, aplicativos, vídeos, fotos e o resto, do maior para o menor.</td>
+<td width="50%"><img src="docs/telas/conta-de-luz.jpg" alt="Conta de luz"><br><b>Conta de luz</b>: quanto o PC gastou no mês, a previsão e o que mais pesa.</td>
+<td width="50%"><img src="docs/telas/lento.jpg" alt="Por que o PC está lento?"><br><b>Por que o PC está lento?</b>: o culpado do momento, o que fazer e a limpeza dos arquivos temporários.</td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/telas/espaco.jpg" alt="Espaço no disco"><br><b>Espaço no disco</b>: jogos, aplicativos, vídeos e o resto, do maior para o menor.</td>
 <td width="50%"><img src="docs/telas/processador.jpg" alt="Processador"><br><b>Processador</b>: temperatura das últimas horas, quem está usando e o alerta de calor.</td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/telas/configuracoes.jpg" alt="Configurações"><br><b>Configurações</b>: tema, layout dos cards, atualizações e barra de tarefas.</td>
+<td width="50%"><img src="docs/telas/menu.jpg" alt="Menu do ícone"><br><b>Menu do ícone</b>: botão direito no ícone perto do relógio, no estilo do Windows 11.</td>
 </tr>
 </table>
 
