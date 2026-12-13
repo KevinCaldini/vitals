@@ -24,7 +24,13 @@ namespace Vitals
             DataContext = vm;
             Deactivated += (s, e) => OnDeactivated();
             PreviewMouseWheel += OnSmoothWheel;
-            AddHandler(FrameworkElement.ToolTipOpeningEvent, new ToolTipEventHandler(OnAnyToolTipOpening), true);
+            // o evento de abrir dica não sobe até a janela (é "direto"), então o registro é por classe
+            if (!_tipHooked)
+            {
+                _tipHooked = true;
+                EventManager.RegisterClassHandler(typeof(FrameworkElement), FrameworkElement.ToolTipOpeningEvent,
+                    new ToolTipEventHandler((s2, e2) => { if (s2 is DependencyObject d && GetWindow(d) is FlyoutWindow fw) fw.OnAnyToolTipOpening(s2, e2); }), true);
+            }
             PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape) HideFlyout(); };
             SourceInitialized += (s, e) =>
             {
@@ -143,9 +149,11 @@ namespace Vitals
 
         // Todas as dicas do painel usam a caixinha do Vitals (a mesma das colunas dos gráficos),
         // nunca a caixa branca do Windows: quando uma dica comum vai abrir, ela é trocada pela nossa.
+        static bool _tipHooked;
+
         void OnAnyToolTipOpening(object sender, ToolTipEventArgs e)
         {
-            if (e.Source is not FrameworkElement el) return;
+            if (sender is not FrameworkElement el) return;
             string text = el.ToolTip as string ?? (el.ToolTip as ToolTip)?.Content as string;
             e.Handled = true; // a do Windows nunca abre
             if (string.IsNullOrWhiteSpace(text) || !el.IsMouseOver) return;
