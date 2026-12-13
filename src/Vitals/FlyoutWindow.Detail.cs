@@ -691,7 +691,7 @@ namespace Vitals
         void EnsureTip()
         {
             if (_tip != null) return;
-            _tipText = new TextBlock { FontSize = 12, Foreground = Theme.Text, FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI") };
+            _tipText = new TextBlock { FontSize = 12, Foreground = Theme.Text, FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI"), TextWrapping = TextWrapping.Wrap, MaxWidth = 300 };
             _tipMove = new TranslateTransform();
             // igual à dica do Windows 11: grafite, sem borda, cantos levemente arredondados
             _tipBox = new Border
@@ -714,7 +714,7 @@ namespace Vitals
 
         Size TipSize(string text)
         {
-            var t = new TextBlock { Text = text, FontSize = _tipText.FontSize, FontFamily = _tipText.FontFamily };
+            var t = new TextBlock { Text = text, FontSize = _tipText.FontSize, FontFamily = _tipText.FontFamily, TextWrapping = TextWrapping.Wrap, MaxWidth = _tipText.MaxWidth };
             var b = new Border { Padding = _tipBox.Padding, Child = t };
             b.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             return b.DesiredSize;
@@ -726,12 +726,16 @@ namespace Vitals
             var sz = TipSize(text);
             var p = bar.TranslatePoint(new Point(bar.ActualWidth / 2, 0), this);
             double x = Math.Max(4, Math.Min(ActualWidth - sz.Width - 4, p.X - sz.Width / 2));
-            return (x, p.Y - TipGap - sz.Height);
+            double y = p.Y - TipGap - sz.Height;
+            if (y < 4) y = p.Y + bar.ActualHeight + TipGap; // sem espaço em cima (topo do painel): mostra embaixo
+            return (x, y);
         }
 
         void ShowChartTip(FrameworkElement bar, string text)
         {
             EnsureTip();
+            _tipText.Foreground = Theme.Text;
+            _tipBox.Background = new SolidColorBrush(Theme.Rgb(0x2B, 0x2B, 0x2B));
             _tipTimer.Stop();
             bool visible = _tip.IsOpen && _tipBox.Opacity > 0.05;
             var (x, y) = TipSpot(bar, text);

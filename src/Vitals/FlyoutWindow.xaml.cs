@@ -24,6 +24,7 @@ namespace Vitals
             DataContext = vm;
             Deactivated += (s, e) => OnDeactivated();
             PreviewMouseWheel += OnSmoothWheel;
+            AddHandler(FrameworkElement.ToolTipOpeningEvent, new ToolTipEventHandler(OnAnyToolTipOpening), true);
             PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape) HideFlyout(); };
             SourceInitialized += (s, e) =>
             {
@@ -138,6 +139,21 @@ namespace Vitals
                 finally { System.Threading.Interlocked.Exchange(ref _btBusy, 0); }
                 if (list != null) Dispatcher.BeginInvoke(new Action(() => VM.ApplyPeripherals(list)));
             });
+        }
+
+        // Todas as dicas do painel usam a caixinha do Vitals (a mesma das colunas dos gráficos),
+        // nunca a caixa branca do Windows: quando uma dica comum vai abrir, ela é trocada pela nossa.
+        void OnAnyToolTipOpening(object sender, ToolTipEventArgs e)
+        {
+            if (e.Source is not FrameworkElement el) return;
+            string text = el.ToolTip as string ?? (el.ToolTip as ToolTip)?.Content as string;
+            e.Handled = true; // a do Windows nunca abre
+            if (string.IsNullOrWhiteSpace(text) || !el.IsMouseOver) return;
+            ShowChartTip(el, text);
+            void Leave(object s2, System.Windows.Input.MouseEventArgs e2) { el.MouseLeave -= Leave; el.PreviewMouseDown -= Down; HideChartTip(false); }
+            void Down(object s2, System.Windows.Input.MouseButtonEventArgs e2) { el.MouseLeave -= Leave; el.PreviewMouseDown -= Down; HideChartTip(true); }
+            el.MouseLeave += Leave;
+            el.PreviewMouseDown += Down;
         }
 
         // caixinha do Vitals (a mesma dos gráficos), não a do Windows
