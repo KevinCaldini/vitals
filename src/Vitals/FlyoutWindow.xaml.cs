@@ -317,7 +317,7 @@ namespace Vitals
             bool ok = false;
             try
             {
-                int dark = 1;
+                int dark = Theme.IsLight ? 0 : 1;
                 DwmSetWindowAttribute(h, DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int));
                 int round = DWMWCP_ROUND;
                 DwmSetWindowAttribute(h, DWMWA_WINDOW_CORNER_PREFERENCE, ref round, sizeof(int));
@@ -337,9 +337,26 @@ namespace Vitals
             SetWindowLong(h, GWL_STYLE, style & ~(WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX));
             // Tom escuro forte por cima do acrílico, como no painel do Windows:
             // só um toque leve da cor do papel de parede passa.
-            Surface.Background = ok
-                ? new SolidColorBrush(Color.FromArgb(0xD6, 0x24, 0x24, 0x24))
-                : new SolidColorBrush(Color.FromRgb(0x2B, 0x2B, 0x2B));
+            _backdropOk = ok;
+            ApplyWindowTheme();
+        }
+
+        bool _backdropOk;
+
+        /// <summary>Cor do fundo e modo claro/escuro da moldura, conforme o tema.</summary>
+        public void ApplyWindowTheme()
+        {
+            var h = new WindowInteropHelper(this).Handle;
+            if (h != IntPtr.Zero)
+            {
+                int dark = Theme.IsLight ? 0 : 1;
+                try { DwmSetWindowAttribute(h, DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int)); } catch { }
+            }
+            // Por cima do acrílico vai um tom forte (escuro ou claro), como no painel do Windows:
+            // só um toque leve da cor do papel de parede passa.
+            Surface.Background = Theme.IsLight
+                ? new SolidColorBrush(_backdropOk ? System.Windows.Media.Color.FromArgb(0xC8, 0xF3, 0xF3, 0xF3) : System.Windows.Media.Color.FromRgb(0xF3, 0xF3, 0xF3))
+                : new SolidColorBrush(_backdropOk ? System.Windows.Media.Color.FromArgb(0xD6, 0x24, 0x24, 0x24) : System.Windows.Media.Color.FromRgb(0x2B, 0x2B, 0x2B));
         }
 
         const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20, DWMWA_WINDOW_CORNER_PREFERENCE = 33, DWMWA_SYSTEMBACKDROP_TYPE = 38;
@@ -465,11 +482,15 @@ namespace Vitals
 
         // ---------------- configurações (engrenagem) ----------------
 
-        static readonly Brush Accent = new SolidColorBrush(Color.FromRgb(0x4C, 0xC2, 0xFF));
+        static Brush Accent => new SolidColorBrush(Theme.Rgb(0x4C, 0xC2, 0xFF));
         bool _checking;
 
         void OnSettings(object sender, RoutedEventArgs e)
         {
+            _themeLoading = true;
+            var tm = Settings.Current.Theme ?? "auto";
+            ThemeAuto.IsChecked = tm == "auto"; ThemeLight.IsChecked = tm == "light"; ThemeDark.IsChecked = tm == "dark";
+            _themeLoading = false;
             AutoUpdate.IsChecked = Settings.Current.AutoUpdate;
             WatchStartup.IsChecked = Settings.Current.WatchStartup;
             NetSpeedSwitch.IsChecked = Settings.Current.ShowNetSpeed;
@@ -477,6 +498,15 @@ namespace Vitals
             if (Updater.Ready != null) ShowReady(Updater.Ready);
             else if (!_checking) { UpdateStatus.Text = "Veja se tem uma versão nova do Vitals."; UpdateButton.Content = "Procurar atualizações"; UpdateButton.Style = (Style)FindResource("Pill"); }
             VM.Page = "settings";
+        }
+
+        bool _themeLoading;
+        void OnThemePick(object sender, RoutedEventArgs e)
+        {
+            if (_themeLoading || sender is not FrameworkElement fe) return;
+            Settings.Current.Theme = (string)fe.Tag;
+            Settings.Current.Save();
+            Theme.Apply();
         }
 
         void OnBack(object sender, RoutedEventArgs e) => VM.Page = VM.Page == "notes" || (VM.Page == "startup" && _startupFromSettings) ? "settings" : "main";
@@ -542,15 +572,15 @@ namespace Vitals
                 head.Children.Add(new TextBlock { Text = "Versão " + n.Version, FontSize = 13, FontWeight = FontWeights.SemiBold });
                 if (n.Version == cur)
                     head.Children.Add(new Border { CornerRadius = new CornerRadius(3), Background = Accent, Padding = new Thickness(6, 1, 6, 2), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
-                        Child = new TextBlock { Text = "ATUAL", FontSize = 9.5, FontWeight = FontWeights.Bold, Foreground = Brushes.Black } });
+                        Child = new TextBlock { Text = "ATUAL", FontSize = 9.5, FontWeight = FontWeights.Bold, Foreground = Theme.OnAccent } });
                 sp.Children.Add(head);
                 foreach (var it in n.Items)
                 {
                     var row = new Grid { Margin = new Thickness(0, 5, 0, 0) };
                     row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(14) });
                     row.ColumnDefinitions.Add(new ColumnDefinition());
-                    row.Children.Add(new TextBlock { Text = "•", Foreground = new SolidColorBrush(Color.FromRgb(0xA8, 0xA8, 0xA8)) });
-                    var tb = new TextBlock { Text = it, TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Color.FromRgb(0xD6, 0xD6, 0xD6)), FontSize = 12 };
+                    row.Children.Add(new TextBlock { Text = "•", Foreground = new SolidColorBrush(Theme.Rgb(0xA8, 0xA8, 0xA8)) });
+                    var tb = new TextBlock { Text = it, TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Theme.Rgb(0xD6, 0xD6, 0xD6)), FontSize = 12 };
                     Grid.SetColumn(tb, 1);
                     row.Children.Add(tb);
                     sp.Children.Add(row);
@@ -788,10 +818,10 @@ namespace Vitals
             return Card(sp, Accent);
         }
 
-        static readonly Brush CardFill = new SolidColorBrush(Color.FromArgb(0x0F, 0xFF, 0xFF, 0xFF));
-        static readonly Brush CardStroke = new SolidColorBrush(Color.FromArgb(0x17, 0xFF, 0xFF, 0xFF));
-        static readonly Brush CardHover = new SolidColorBrush(Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF));
-        static Brush Gray(byte v) => new SolidColorBrush(Color.FromRgb(v, v, v));
+        static Brush CardFill => new SolidColorBrush(Theme.Argb(0x0F, 0xFF, 0xFF, 0xFF));
+        static Brush CardStroke => new SolidColorBrush(Theme.Argb(0x17, 0xFF, 0xFF, 0xFF));
+        static Brush CardHover => new SolidColorBrush(Theme.Argb(0x1A, 0xFF, 0xFF, 0xFF));
+        static Brush Gray(byte v) => new SolidColorBrush(Theme.Rgb(v, v, v));
 
         static UIElement Section(string text) => new TextBlock { Text = text, FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Gray(0xA8), Margin = new Thickness(6, 4, 0, 8) };
 
@@ -824,6 +854,7 @@ namespace Vitals
                 DiagList.Children.Add(DiagHeader(d));
                 foreach (var f in d.Findings)
                     DiagList.Children.Add(DiagCard(f.Level, f.Title, f.Text, f.Tip, f.ActionLabel, f.Action, false, f.ConfirmLabel));
+                DiagList.Children.Add(CleanCard());
             }
             catch (Exception ex)
             {
@@ -836,11 +867,56 @@ namespace Vitals
 
         static Brush SevBrush(Severity s) => new SolidColorBrush(s switch
         {
-            Severity.High => Color.FromRgb(0xFF, 0x6B, 0x6B),
-            Severity.Warn => Color.FromRgb(0xFF, 0xB0, 0x4C),
-            Severity.Ok => Color.FromRgb(0x6C, 0xCB, 0x5F),
-            _ => Color.FromRgb(0x4C, 0xC2, 0xFF),
+            Severity.High => Theme.Rgb(0xFF, 0x6B, 0x6B),
+            Severity.Warn => Theme.Rgb(0xFF, 0xB0, 0x4C),
+            Severity.Ok => Theme.Rgb(0x6C, 0xCB, 0x5F),
+            _ => Theme.Rgb(0x4C, 0xC2, 0xFF),
         });
+
+        // Limpar arquivos temporários (%TEMP%, Windows\Temp e Prefetch).
+        UIElement CleanCard()
+        {
+            const double indent = 20;
+            var sp = new StackPanel();
+            var head = new Grid();
+            head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(indent) });
+            head.ColumnDefinitions.Add(new ColumnDefinition());
+            head.Children.Add(new Ellipse { Width = 9, Height = 9, Fill = Accent, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 5, 0, 0) });
+            var t = new TextBlock { Text = "Limpar arquivos temporários", FontSize = 13, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
+            Grid.SetColumn(t, 1);
+            head.Children.Add(t);
+            sp.Children.Add(head);
+
+            var body = new StackPanel { Margin = new Thickness(indent, 0, 0, 0) };
+            body.Children.Add(new TextBlock { Text = "Os programas e o Windows deixam arquivos que não servem mais nas pastas %TEMP%, Temp e Prefetch. O que estiver em uso é pulado sozinho.", TextWrapping = TextWrapping.Wrap, Foreground = Gray(0xBE), FontSize = 12, LineHeight = 17, Margin = new Thickness(0, 5, 0, 0) });
+            var status = new TextBlock { Text = "Medindo...", TextWrapping = TextWrapping.Wrap, Foreground = Gray(0xE6), FontSize = 12, Margin = new Thickness(0, 8, 0, 0) };
+            body.Children.Add(status);
+            var b = new Button { Content = "Limpar", Style = (Style)FindResource("AccentPill"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 10, 0, 0), IsEnabled = false };
+            body.Children.Add(b);
+            sp.Children.Add(body);
+
+            async void Measure()
+            {
+                long size = 0;
+                try { size = await System.Threading.Tasks.Task.Run(TempCleaner.Measure); } catch { }
+                status.Text = size >= 1024 * 1024 ? $"Dá para liberar uns {Bytes(size)}." : "Já está limpo.";
+                b.IsEnabled = size >= 1024 * 1024;
+            }
+            Measure();
+
+            b.Click += async (s, e) =>
+            {
+                b.IsEnabled = false;
+                b.Content = "Limpando...";
+                status.Text = "Apagando os arquivos que não estão em uso...";
+                TempCleaner.Result r = null;
+                try { r = await System.Threading.Tasks.Task.Run(TempCleaner.Clean); } catch (Exception ex) { Log.Write("limpeza: " + ex.Message); }
+                b.Content = "Pronto";
+                if (r == null) { status.Text = "Não consegui limpar agora."; return; }
+                status.Text = $"Pronto: liberou {Bytes(r.Freed)}." + (r.Skipped > 0 ? $" {r.Skipped} {(r.Skipped == 1 ? "arquivo estava" : "arquivos estavam")} em uso e {(r.Skipped == 1 ? "ficou" : "ficaram")} para depois." : "");
+            };
+            return Card(sp, null);
+        }
 
         UIElement DiagHeader(Diagnosis d)
         {
@@ -849,7 +925,7 @@ namespace Vitals
             row.Children.Add(new Ellipse { Width = 10, Height = 10, Fill = SevBrush(d.Level), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 1, 8, 0) });
             row.Children.Add(new TextBlock { Text = d.Headline, FontSize = 15, FontWeight = FontWeights.SemiBold });
             sp.Children.Add(row);
-            sp.Children.Add(new TextBlock { Text = d.Summary, TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Color.FromRgb(0xC8, 0xC8, 0xC8)), FontSize = 12, Margin = new Thickness(0, 6, 0, 0) });
+            sp.Children.Add(new TextBlock { Text = d.Summary, TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Theme.Rgb(0xC8, 0xC8, 0xC8)), FontSize = 12, Margin = new Thickness(0, 6, 0, 0) });
             return sp;
         }
 
@@ -881,7 +957,7 @@ namespace Vitals
                 var box = new StackPanel();
                 box.Children.Add(new TextBlock { Text = "O que fazer", FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = Accent });
                 box.Children.Add(new TextBlock { Text = tip, TextWrapping = TextWrapping.Wrap, FontSize = 12, LineHeight = 17, Foreground = Gray(0xE6), Margin = new Thickness(0, 3, 0, 0) });
-                body.Children.Add(new Border { CornerRadius = new CornerRadius(4), Background = new SolidColorBrush(Color.FromArgb(0x26, 0, 0, 0)), Padding = new Thickness(10, 8, 10, 9), Margin = new Thickness(0, 10, 0, 0), Child = box });
+                body.Children.Add(new Border { CornerRadius = new CornerRadius(4), Background = new SolidColorBrush(Theme.Argb(0x26, 0, 0, 0)), Padding = new Thickness(10, 8, 10, 9), Margin = new Thickness(0, 10, 0, 0), Child = box });
             }
             if (actionLabel != null && action != null)
             {

@@ -22,9 +22,9 @@ namespace Vitals
 
     public sealed class StatVM : Bindable
     {
-        static readonly Brush Normal = Freeze(new SolidColorBrush(Color.FromRgb(0xF2, 0xF2, 0xF2)));
-        static readonly Brush Warm = Freeze(new SolidColorBrush(Color.FromRgb(0xFF, 0xB0, 0x4C)));
-        static readonly Brush Hot = Freeze(new SolidColorBrush(Color.FromRgb(0xFF, 0x6B, 0x6B)));
+        static Brush Normal => Freeze(new SolidColorBrush(Theme.Rgb(0xF2, 0xF2, 0xF2)));
+        static Brush Warm => Freeze(new SolidColorBrush(Theme.Rgb(0xFF, 0xB0, 0x4C)));
+        static Brush Hot => Freeze(new SolidColorBrush(Theme.Rgb(0xFF, 0x6B, 0x6B)));
 
         string _label, _value; int _level;
         public string Label { get => _label; set => Set(ref _label, value); }
@@ -32,6 +32,7 @@ namespace Vitals
         public int Level { get => _level; set { Set(ref _level, value); Raise(nameof(ValueBrush)); } }
         public Brush ValueBrush => _level >= 2 ? Hot : _level == 1 ? Warm : Normal;
 
+        public void RefreshBrush() => Raise(nameof(ValueBrush));
         static Brush Freeze(Brush b) { b.Freeze(); return b; }
     }
 
@@ -83,6 +84,8 @@ namespace Vitals
 
     public sealed class FlyoutVM : Bindable
     {
+        public void RefreshTheme() { foreach (var it in Items) foreach (var st in it.Stats) st.RefreshBrush(); }
+
         bool _loading = true, _edit; string _notice;
         List<string> _order = Settings.LoadOrder();
         public ObservableCollection<ItemVM> Items { get; } = new ObservableCollection<ItemVM>();

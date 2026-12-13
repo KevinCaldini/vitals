@@ -9,6 +9,7 @@ namespace Vitals
     public sealed class Settings
     {
         public List<string> Order { get; set; } = new List<string>();
+        public string Theme { get; set; }                 // "auto" (segue o Windows), "light" ou "dark"
         public bool AutoUpdate { get; set; } = true;      // procura e baixa versões novas sozinho
         public string LastRunVersion { get; set; }        // para avisar "Vitals atualizado"
         public bool ShowNetSpeed { get; set; } = true;    // velocidade da internet na barra de tarefas

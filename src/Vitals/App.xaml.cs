@@ -69,7 +69,9 @@ namespace Vitals
             SessionEnding += (s, ev) => { try { EnergyMeter.Instance.Save(); } catch { } };
 
             _vm = new FlyoutVM();
+            Theme.Apply();
             _flyout = new FlyoutWindow(_vm);
+            Theme.Changed += () => { _flyout.ApplyWindowTheme(); _vm.RefreshTheme(); };
             _flyout.VisibilityToggled += () => { _speed?.BringToFront(); if (_hw != null) { _hw.Fast = _flyout.IsVisible; if (_flyout.IsVisible) _hw.Poke(); } };
 
             CreateTray();
@@ -91,7 +93,7 @@ namespace Vitals
             }));
             _hw.Start();
 
-            SystemEvents.UserPreferenceChanged += (s, ev) => Dispatcher.BeginInvoke(new Action(() => { RefreshTrayIcon(); _speed?.ApplyTheme(); }));
+            SystemEvents.UserPreferenceChanged += (s, ev) => Dispatcher.BeginInvoke(new Action(() => { RefreshTrayIcon(); _speed?.ApplyTheme(); Theme.Apply(); }));
             SystemEvents.DisplaySettingsChanged += (s, ev) => Dispatcher.BeginInvoke(new Action(RefreshTrayIcon));
 
             // No Windows 11 ícones novos ficam escondidos no "^". Na primeira vez, mostra direto na barra.

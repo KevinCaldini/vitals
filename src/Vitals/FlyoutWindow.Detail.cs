@@ -91,7 +91,7 @@ namespace Vitals
                 rb.Checked += (s, e) => { if (_energyTab != idx) { _energyTab = idx; RenderDetailData(); } };
                 seg.Children.Add(rb);
             }
-            DetailData.Children.Add(new Border { CornerRadius = new CornerRadius(6), Background = new SolidColorBrush(Color.FromArgb(0x0A, 0xFF, 0xFF, 0xFF)), BorderBrush = new SolidColorBrush(Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF)), BorderThickness = new Thickness(1), Padding = new Thickness(3), Margin = new Thickness(0, 0, 0, 8), Child = seg });
+            DetailData.Children.Add(new Border { CornerRadius = new CornerRadius(6), Background = new SolidColorBrush(Theme.Argb(0x0A, 0xFF, 0xFF, 0xFF)), BorderBrush = new SolidColorBrush(Theme.Argb(0x14, 0xFF, 0xFF, 0xFF)), BorderThickness = new Thickness(1), Padding = new Thickness(3), Margin = new Thickness(0, 0, 0, 8), Child = seg });
 
             DateTime from = _energyTab == 0 ? today : _energyTab == 1 ? today.AddDays(-6) : monthStart;
             double wh = m.SumWh(from, today);
@@ -137,7 +137,7 @@ namespace Vitals
                         if (Math.Abs(diff) >= 1)
                         {
                             rSub = EnergyMeter.Money(Math.Abs(diff)) + (diff < 0 ? " a menos que " : " a mais que ") + lastName;
-                            rSubBrush = new SolidColorBrush(diff < 0 ? Color.FromRgb(0x6C, 0xCB, 0x5F) : Color.FromRgb(0xFF, 0xB0, 0x4C));
+                            rSubBrush = new SolidColorBrush(diff < 0 ? Theme.Rgb(0x6C, 0xCB, 0x5F) : Theme.Rgb(0xFF, 0xB0, 0x4C));
                         }
                     }
                     else if (tracked < 3) rSub = "Fica mais certa com os dias";
@@ -257,14 +257,14 @@ namespace Vitals
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             g.ColumnDefinitions.Add(new ColumnDefinition());
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var box = new Border { Width = 30, Height = 30, CornerRadius = new CornerRadius(6), Background = new SolidColorBrush(Color.FromArgb(0x22, color.R, color.G, color.B)), VerticalAlignment = VerticalAlignment.Center };
+            var box = new Border { Width = 30, Height = 30, CornerRadius = new CornerRadius(6), Background = new SolidColorBrush(Theme.Argb(0x22, color.R, color.G, color.B)), VerticalAlignment = VerticalAlignment.Center };
             box.Child = new Path { Data = Geometry.Parse(icon), Stroke = new SolidColorBrush(color), StrokeThickness = 1.5, Width = 17, Height = 17, Stretch = Stretch.Uniform, StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             g.Children.Add(box);
             var mid = new StackPanel { Margin = new Thickness(12, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
             mid.Children.Add(new TextBlock { Text = a.Name, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis });
             mid.Children.Add(new TextBlock { Text = AppSub(key, a, nights), FontSize = 11, Foreground = Gray(0xA8), Margin = new Thickness(0, 1, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis });
             var track = new Grid { Height = 3, Margin = new Thickness(0, 6, 0, 0) };
-            track.Children.Add(new Border { CornerRadius = new CornerRadius(1.5), Background = new SolidColorBrush(Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF)) });
+            track.Children.Add(new Border { CornerRadius = new CornerRadius(1.5), Background = new SolidColorBrush(Theme.Argb(0x1A, 0xFF, 0xFF, 0xFF)) });
             var fill = new Border { CornerRadius = new CornerRadius(1.5), Background = new SolidColorBrush(color), HorizontalAlignment = HorizontalAlignment.Left };
             track.SizeChanged += (s, e) => fill.Width = Math.Max(2, track.ActualWidth * a.Wh / maxWh);
             track.Children.Add(fill);
@@ -298,9 +298,9 @@ namespace Vitals
             return (h < 10 ? h.ToString("0.#", Br) : h.ToString("0", Br)) + " h";
         }
 
-        static readonly Color[] Palette =
+        static Color[] Palette => new[]
         {
-            Color.FromRgb(0xFF, 0x8F, 0xB1), Color.FromRgb(0x5F, 0xD4, 0xC8), Color.FromRgb(0xFF, 0xB0, 0x4C), Color.FromRgb(0x9F, 0xB8, 0xFF),
+            Theme.Rgb(0xFF, 0x8F, 0xB1), Theme.Rgb(0x5F, 0xD4, 0xC8), Theme.Rgb(0xFF, 0xB0, 0x4C), Theme.Rgb(0x9F, 0xB8, 0xFF),
         };
 
         static (string Icon, Color Color) AppLook(string key, string kind)
@@ -310,10 +310,10 @@ namespace Vitals
             const string globe = "M10,2.5 A7.5,7.5 0 1 0 10,17.5 A7.5,7.5 0 1 0 10,2.5 Z M2.5,10 H17.5 M10,2.5 C7.5,5 7.5,15 10,17.5 M10,2.5 C12.5,5 12.5,15 10,17.5";
             const string dots = "M4.5,10 L4.5,10.1 M10,10 L10,10.1 M15.5,10 L15.5,10.1";
             const string window = "M3,4 H17 A1,1 0 0 1 18,5 V15 A1,1 0 0 1 17,16 H3 A1,1 0 0 1 2,15 V5 A1,1 0 0 1 3,4 Z M2,7.5 H18";
-            if (key == EnergyMeter.Night || key == EnergyMeter.Idle) return (moon, Color.FromRgb(0xFF, 0xC8, 0x57));
-            if (key == EnergyMeter.Windows) return (dots, Color.FromRgb(0xA8, 0xA8, 0xA8));
-            if (kind == "jogo") return (pad, Color.FromRgb(0xC9, 0xA0, 0xFF));
-            if (kind == "navegador") return (globe, Color.FromRgb(0x6C, 0xCB, 0x5F));
+            if (key == EnergyMeter.Night || key == EnergyMeter.Idle) return (moon, Theme.Rgb(0xFF, 0xC8, 0x57));
+            if (key == EnergyMeter.Windows) return (dots, Theme.Rgb(0xA8, 0xA8, 0xA8));
+            if (kind == "jogo") return (pad, Theme.Rgb(0xC9, 0xA0, 0xFF));
+            if (kind == "navegador") return (globe, Theme.Rgb(0x6C, 0xCB, 0x5F));
             int h = 0;
             foreach (var ch in key) h = h * 31 + ch;
             return (window, Palette[Math.Abs(h % Palette.Length)]);
@@ -325,7 +325,7 @@ namespace Vitals
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             g.ColumnDefinitions.Add(new ColumnDefinition());
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            g.Children.Add(new Path { Data = Geometry.Parse("M4,16 C4,8 9,4 17,3.5 C16.5,11 12,16 5.5,15 M4,16 L10,10"), Stroke = new SolidColorBrush(Color.FromRgb(0x6C, 0xCB, 0x5F)), StrokeThickness = 1.4, Width = 18, Height = 18, Stretch = Stretch.Uniform, StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, VerticalAlignment = VerticalAlignment.Center });
+            g.Children.Add(new Path { Data = Geometry.Parse("M4,16 C4,8 9,4 17,3.5 C16.5,11 12,16 5.5,15 M4,16 L10,10"), Stroke = new SolidColorBrush(Theme.Rgb(0x6C, 0xCB, 0x5F)), StrokeThickness = 1.4, Width = 18, Height = 18, Stretch = Stretch.Uniform, StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, VerticalAlignment = VerticalAlignment.Center });
             var sp = new StackPanel { Margin = new Thickness(12, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
             sp.Children.Add(new TextBlock { Text = title, FontSize = 13, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
             sp.Children.Add(new TextBlock { Text = text, FontSize = 11.5, Foreground = Gray(0xA8), Margin = new Thickness(0, 3, 0, 0), TextWrapping = TextWrapping.Wrap });
@@ -401,7 +401,7 @@ namespace Vitals
                 Grid.SetColumn(v, 2); g.Children.Add(v);
                 bool sel = d.Id == st.EnergyDistributor;
                 var row = new Border { CornerRadius = new CornerRadius(4), Padding = new Thickness(8, 6, 8, 7), Cursor = Cursors.Hand, Child = g };
-                if (sel) { n.FontWeight = FontWeights.SemiBold; row.Background = new SolidColorBrush(Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF)); }
+                if (sel) { n.FontWeight = FontWeights.SemiBold; row.Background = new SolidColorBrush(Theme.Argb(0x1A, 0xFF, 0xFF, 0xFF)); }
                 else SmoothHover(row, 0x0F);
                 var id = d.Id;
                 row.MouseLeftButtonUp += (s, e) =>
@@ -450,7 +450,7 @@ namespace Vitals
             bsp.Children.Add(new TextBlock { Text = "Bandeira tarifária", FontSize = 13, FontWeight = FontWeights.SemiBold });
             bsp.Children.Add(new TextBlock { Text = "Taxa extra da conta neste mês.", FontSize = 11.5, Foreground = Gray(0xA8), Margin = new Thickness(0, 3, 0, 8), TextWrapping = TextWrapping.Wrap });
             var flags = new UniformGrid { Columns = 2 };
-            Color[] dots = { Color.FromRgb(0x6C, 0xCB, 0x5F), Color.FromRgb(0xFF, 0xC8, 0x57), Color.FromRgb(0xFF, 0x8A, 0x65), Color.FromRgb(0xFF, 0x5C, 0x5C) };
+            Color[] dots = { Theme.Rgb(0x6C, 0xCB, 0x5F), Theme.Rgb(0xFF, 0xC8, 0x57), Theme.Rgb(0xFF, 0x8A, 0x65), Theme.Rgb(0xFF, 0x5C, 0x5C) };
             for (int i = 0; i < 4; i++)
             {
                 int idx = i;
@@ -461,7 +461,7 @@ namespace Vitals
                 rb.Checked += (s, e) => { st.EnergyFlag = idx; st.Save(); RenderDetailData(); };
                 flags.Children.Add(rb);
             }
-            bsp.Children.Add(new Border { CornerRadius = new CornerRadius(6), Background = new SolidColorBrush(Color.FromArgb(0x0A, 0xFF, 0xFF, 0xFF)), BorderBrush = new SolidColorBrush(Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF)), BorderThickness = new Thickness(1), Padding = new Thickness(3), Child = flags });
+            bsp.Children.Add(new Border { CornerRadius = new CornerRadius(6), Background = new SolidColorBrush(Theme.Argb(0x0A, 0xFF, 0xFF, 0xFF)), BorderBrush = new SolidColorBrush(Theme.Argb(0x14, 0xFF, 0xFF, 0xFF)), BorderThickness = new Thickness(1), Padding = new Thickness(3), Child = flags });
             DetailAdjust.Children.Add(Card(bsp, null));
 
             // monitor e caixas de som
@@ -602,7 +602,7 @@ namespace Vitals
                 g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 g.ColumnDefinitions.Add(new ColumnDefinition());
                 g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                var box = new Border { Width = 30, Height = 30, CornerRadius = new CornerRadius(6), Background = new SolidColorBrush(Color.FromArgb(0x22, color.R, color.G, color.B)) };
+                var box = new Border { Width = 30, Height = 30, CornerRadius = new CornerRadius(6), Background = new SolidColorBrush(Theme.Argb(0x22, color.R, color.G, color.B)) };
                 box.Child = new Path { Data = Geometry.Parse(icon), Stroke = new SolidColorBrush(color), StrokeThickness = 1.5, Width = 17, Height = 17, Stretch = Stretch.Uniform, StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
                 g.Children.Add(box);
                 var mid = new StackPanel { Margin = new Thickness(12, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
@@ -610,7 +610,7 @@ namespace Vitals
                 string kind = a.Kind == "jogo" ? "Jogo" : a.Kind == "navegador" ? "Navegador" : a.Kind == "windows" ? "Sistema e programas menores" : null;
                 if (kind != null) mid.Children.Add(new TextBlock { Text = kind, FontSize = 11, Foreground = Gray(0xA8), Margin = new Thickness(0, 1, 0, 0) });
                 var track = new Grid { Height = 3, Margin = new Thickness(0, 6, 0, 0) };
-                track.Children.Add(new Border { CornerRadius = new CornerRadius(1.5), Background = new SolidColorBrush(Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF)) });
+                track.Children.Add(new Border { CornerRadius = new CornerRadius(1.5), Background = new SolidColorBrush(Theme.Argb(0x1A, 0xFF, 0xFF, 0xFF)) });
                 var fill = new Border { CornerRadius = new CornerRadius(1.5), Background = new SolidColorBrush(color), HorizontalAlignment = HorizontalAlignment.Left };
                 double pct = a.Pct;
                 track.SizeChanged += (s, e) => fill.Width = Math.Max(2, track.ActualWidth * pct / max);
@@ -691,12 +691,12 @@ namespace Vitals
         void EnsureTip()
         {
             if (_tip != null) return;
-            _tipText = new TextBlock { FontSize = 12, Foreground = Brushes.White, FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI") };
+            _tipText = new TextBlock { FontSize = 12, Foreground = Theme.Text, FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI") };
             _tipMove = new TranslateTransform();
             // igual à dica do Windows 11: grafite, sem borda, cantos levemente arredondados
             _tipBox = new Border
             {
-                Background = new SolidColorBrush(Color.FromRgb(0x2B, 0x2B, 0x2B)),
+                Background = new SolidColorBrush(Theme.Rgb(0x2B, 0x2B, 0x2B)),
                 CornerRadius = new CornerRadius(4), Padding = new Thickness(8), Child = _tipText, Opacity = 0,
                 RenderTransform = _tipMove,
             };
@@ -781,13 +781,13 @@ namespace Vitals
         // fundo cinza que aparece e some devagar (como o hover do Windows 11)
         static void SmoothHover(Border b, byte alpha)
         {
-            var brush = new SolidColorBrush(Color.FromArgb(0, 0xFF, 0xFF, 0xFF));
+            var brush = new SolidColorBrush(Theme.Argb(0, 0xFF, 0xFF, 0xFF));
             b.Background = brush;
             var ease = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut };
             b.MouseEnter += (s, e) => brush.BeginAnimation(SolidColorBrush.ColorProperty,
-                new System.Windows.Media.Animation.ColorAnimation(Color.FromArgb(alpha, 0xFF, 0xFF, 0xFF), TimeSpan.FromMilliseconds(120)) { EasingFunction = ease });
+                new System.Windows.Media.Animation.ColorAnimation(Theme.Argb(alpha, 0xFF, 0xFF, 0xFF), TimeSpan.FromMilliseconds(120)) { EasingFunction = ease });
             b.MouseLeave += (s, e) => brush.BeginAnimation(SolidColorBrush.ColorProperty,
-                new System.Windows.Media.Animation.ColorAnimation(Color.FromArgb(0, 0xFF, 0xFF, 0xFF), TimeSpan.FromMilliseconds(260)) { EasingFunction = ease });
+                new System.Windows.Media.Animation.ColorAnimation(Theme.Argb(0, 0xFF, 0xFF, 0xFF), TimeSpan.FromMilliseconds(260)) { EasingFunction = ease });
         }
 
         static UIElement Stat(string label, string value)
@@ -829,10 +829,10 @@ namespace Vitals
                     FrameworkElement el;
                     SolidColorBrush fill = null;
                     if (b.Future)
-                        el = new Rectangle { Height = h, Stroke = new SolidColorBrush(Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF)), StrokeThickness = 1, StrokeDashArray = new DoubleCollection { 3, 2 }, RadiusX = 2, RadiusY = 2 };
+                        el = new Rectangle { Height = h, Stroke = new SolidColorBrush(Theme.Argb(0x40, 0xFF, 0xFF, 0xFF)), StrokeThickness = 1, StrokeDashArray = new DoubleCollection { 3, 2 }, RadiusX = 2, RadiusY = 2 };
                     else
                     {
-                        fill = new SolidColorBrush(b.Now ? Color.FromRgb(0x4C, 0xC2, 0xFF) : Color.FromArgb(0x38, 0xFF, 0xFF, 0xFF));
+                        fill = new SolidColorBrush(b.Now ? Theme.Rgb(0x4C, 0xC2, 0xFF) : Theme.Argb(0x38, 0xFF, 0xFF, 0xFF));
                         el = new Border { Height = h, CornerRadius = new CornerRadius(2.5, 2.5, 1, 1), Background = fill };
                     }
                     el.VerticalAlignment = VerticalAlignment.Bottom;
@@ -847,7 +847,7 @@ namespace Vitals
                         Grid.SetColumn(hit, i);
                         grid.Children.Add(hit);
                         var normal = fill?.Color ?? Colors.Transparent;
-                        var hover = Color.FromRgb(0x4C, 0xC2, 0xFF);
+                        var hover = Theme.Rgb(0x4C, 0xC2, 0xFF);
                         string tip = b.Tip.Replace(": ", "  ·  ");
                         hit.MouseEnter += (s, e) =>
                         {
