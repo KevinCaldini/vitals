@@ -257,12 +257,41 @@ namespace Vitals
         [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
         [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hWnd, out RECT r);
 
+        // Onde está a barra de tarefas DESTE monitor. Antes isso era deduzido comparando a área de
+        // trabalho com a tela inteira, mas outros apps (como a Barra Superior do Utilo) também
+        // reservam bordas da tela, e aí o Vitals achava que a barra estava em cima.
+        // Agora a própria janela da barra (Shell_TrayWnd / Shell_SecondaryTrayWnd) é a referência.
+        enum Edge { Bottom, Top, Left, Right }
+
+        (Edge edge, System.Drawing.Rectangle rect)? FindTaskbar(System.Drawing.Rectangle screen)
+        {
+            foreach (var cls in new[] { "Shell_TrayWnd", "Shell_SecondaryTrayWnd" })
+            {
+                IntPtr h = IntPtr.Zero;
+                while ((h = FindWindowEx(IntPtr.Zero, h, cls, null)) != IntPtr.Zero)
+                {
+                    if (!GetWindowRect(h, out var r)) continue;
+                    var rc = System.Drawing.Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom);
+                    var inter = System.Drawing.Rectangle.Intersect(rc, screen);
+                    if (inter.Width <= 0 || inter.Height <= 0) continue;
+                    Edge e;
+                    if (rc.Width >= rc.Height) e = rc.Top + rc.Height / 2 < screen.Top + screen.Height / 2 ? Edge.Top : Edge.Bottom;
+                    else e = rc.Left + rc.Width / 2 < screen.Left + screen.Width / 2 ? Edge.Left : Edge.Right;
+                    return (e, inter);
+                }
+            }
+            return null;
+        }
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
+
         bool TaskbarOnTop()
         {
             try
             {
                 var screen = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(_anchor.X, _anchor.Y));
-                return screen.WorkingArea.Top > screen.Bounds.Top;
+                var tb = FindTaskbar(screen.Bounds);
+                return tb.HasValue ? tb.Value.edge == Edge.Top : false;
             }
             catch { return false; }
         }
@@ -277,12 +306,24 @@ namespace Vitals
             int hgt = (int)Math.Round(ActualHeight * scale);
             int gap = (int)Math.Round(Gap * scale);
 
+            var tb = FindTaskbar(b);
             int x = wa.Right - gap - w;
-            int y;
-            if (wa.Top > b.Top) y = wa.Top + gap;           // barra em cima
-            else y = wa.Bottom - gap - hgt;                 // barra embaixo (padrão)
-            if (wa.Left > b.Left && _anchor.X < wa.Left) x = wa.Left + gap; // barra na esquerda
-            if (y < wa.Top) y = wa.Top;
+            int y = wa.Bottom - gap - hgt;
+            if (tb.HasValue)
+            {
+                var r = tb.Value.rect;
+                switch (tb.Value.edge)
+                {
+                    case Edge.Bottom: y = r.Top - gap - hgt; break;                       // padrão: logo acima da barra
+                    case Edge.Top: y = r.Bottom + gap; break;
+                    case Edge.Left: x = r.Right + gap; y = b.Bottom - gap - hgt; break;
+                    case Edge.Right: x = r.Left - gap - w; y = b.Bottom - gap - hgt; break;
+                }
+                if (tb.Value.edge != Edge.Right) x = Math.Min(wa.Right, b.Right) - gap - w;
+                if (tb.Value.edge == Edge.Left) x = r.Right + gap;
+            }
+            if (y < b.Top) y = b.Top;
+            if (x < b.Left) x = b.Left;
             _tx = x; _ty = y;
         }
 
