@@ -1,5 +1,16 @@
 # Notas de atualização do Vitals
 
+## 1.6.0
+- Novo: tela da Memória RAM. O card ganhou a setinha e mostra quanto está em uso, o que está em cache e quem está usando, separado em grupos (Navegadores, Jogos e launchers, Comunicação e social, Desenvolvimento e ferramentas, Mídia e criação, Sistema e Windows, Outros aplicativos). Cada grupo abre a lista dos programas, e os vários processos do mesmo programa (como o Chrome) viram uma linha só.
+- Novo: página da Internet. Clique na velocidade no topo do painel ou no contador da barra de tarefas para ver o provedor, a conexão, o teste de velocidade comparado ao seu plano e as quedas e oscilações das últimas 24 horas.
+- Novo: quando a internet cai, aparece um triângulo amarelo com "!" no contador da barra de tarefas (ou no ícone do Vitals) e no topo do painel.
+- Visual: as telas deslizam para o lado ao abrir e ao voltar.
+- Visual: o ícone de "Por que o PC está lento?" virou um caracol.
+- Corrigido: a sombra do painel escurecia a barra de tarefas ao passar o mouse nos aparelhos do rodapé.
+- Corrigido: o mouse sem fio podia sumir do rodapé depois de carregar ou quando ficava parado. Agora o Vitals tenta de novo sozinho e lê outra vez quando algo é ligado no USB.
+- Corrigido: o painel abria no canto de cima quando outro app (como a Barra Superior do Utilo) reservava a borda de cima da tela.
+- Corrigido: as telas do Processador e da Placa de vídeo podiam ficar em branco.
+
 ## 1.5.0
 - Novo: bateria dos fones, mouses, teclados e controles sem fio no rodapé do painel. Cada aparelho ganha um mini card com uma bolinha verde, amarela ou vermelha, o ícone e a porcentagem. Passando o mouse aparece o nome do aparelho e se ele está carregando.
 - Funciona com aparelhos Bluetooth e com receptores USB da Logitech (Unifying, Bolt e Lightspeed), Razer, SteelSeries, HyperX, MCHOSE, Delux, Attack Shark, Inphic e outros que informam a bateria pelo padrão do USB. O Vitals só pergunta a bateria e não muda nada no aparelho.
