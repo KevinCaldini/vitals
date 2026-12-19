@@ -38,14 +38,17 @@ namespace Vitals
                 int ex = GetWindowLong(h, GWL_EXSTYLE);
                 SetWindowLong(h, GWL_EXSTYLE, ex | WS_EX_TOOLWINDOW);
                 ApplyBackdrop(h);
+                HwndSource.FromHwnd(h)?.AddHook(DeviceHook);
             };
             SizeChanged += (s, e) =>
             {
                 if (VM.Page == "main" && SizeToContent == SizeToContent.Height) _mainHeight = ActualHeight;
                 if (IsVisible) Reposition();
+                if (e.HeightChanged) RefreshFrame();
             };
             vm.PropertyChanged += (s, e) => { if (e.PropertyName == nameof(FlyoutVM.Page)) { HideChartTip(true); MatchMainHeight(); } };
             ApplyCardLayout();
+            InitPageSlide();
             Cards.PreviewMouseLeftButtonDown += Cards_PreviewMouseLeftButtonDown;
             Cards.PreviewMouseMove += Cards_PreviewMouseMove;
             Cards.PreviewMouseLeftButtonUp += Cards_PreviewMouseLeftButtonUp;
@@ -120,10 +123,10 @@ namespace Vitals
             HideFlyout();
         }
 
-        // ---------- bateria dos aparelhos Bluetooth (rodapé) ----------
-        System.Windows.Threading.DispatcherTimer _btTimer;
-        DateTime _btLast = DateTime.MinValue;
-        int _btBusy;
+        // ---------- bateria dos aparelhos (rodapé) ----------
+        System.Windows.Threading.DispatcherTimer _btTimer, _btRetry;
+        DateTime _btLast = DateTime.MinValue, _btStarted = DateTime.MinValue;
+        int _btBusy, _btGen, _btRetries;
 
         /// <summary>Lê a bateria dos aparelhos numa linha separada (a leitura do Bluetooth pode demorar).</summary>
         public void RefreshPeripherals(bool force)
@@ -135,16 +138,71 @@ namespace Vitals
                 _btTimer.Start();
             }
             if (!force && (DateTime.Now - _btLast).TotalSeconds < 15) return;
-            if (System.Threading.Interlocked.Exchange(ref _btBusy, 1) == 1) return;
-            _btLast = DateTime.Now;
+            // uma leitura travada (aparelho arrancado no meio da conversa) não pode parar todas as próximas
+            if (System.Threading.Interlocked.Exchange(ref _btBusy, 1) == 1)
+            {
+                if ((DateTime.Now - _btStarted).TotalSeconds < 25) return;
+                Log.Write("bt: leitura anterior travou, começando outra");
+            }
+            int gen = ++_btGen;
+            _btLast = _btStarted = DateTime.Now;
             System.Threading.Tasks.Task.Run(() =>
             {
                 System.Collections.Generic.List<PeripheralInfo> list = null;
                 try { list = BluetoothBattery.Read(); }
                 catch (Exception ex) { Log.Write("bt: " + ex.Message); }
-                finally { System.Threading.Interlocked.Exchange(ref _btBusy, 0); }
-                if (list != null) Dispatcher.BeginInvoke(new Action(() => VM.ApplyPeripherals(list)));
+                if (gen != _btGen) return; // uma leitura mais nova já assumiu
+                System.Threading.Interlocked.Exchange(ref _btBusy, 0);
+                if (list != null) Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (gen != _btGen) return;
+                    VM.ApplyPeripherals(list);
+                    // algum aparelho não respondeu desta vez: tenta de novo logo (5 s, 10 s, 20 s)
+                    if (VM.MissingPeripherals > 0 && _btRetries < 3) ScheduleBtRetry(5 << _btRetries++);
+                    else if (VM.MissingPeripherals == 0) _btRetries = 0;
+                }));
             });
+        }
+
+        void ScheduleBtRetry(int seconds)
+        {
+            _btRetry ??= new System.Windows.Threading.DispatcherTimer();
+            _btRetry.Stop();
+            _btRetry.Interval = TimeSpan.FromSeconds(seconds);
+            _btRetry.Tick -= OnBtRetry;
+            _btRetry.Tick += OnBtRetry;
+            _btRetry.Start();
+        }
+
+        void OnBtRetry(object sender, EventArgs e) { _btRetry.Stop(); RefreshPeripherals(true); }
+
+        // Um aparelho entrou ou saiu do USB/Bluetooth (cabo de carregar, receptor, pareamento):
+        // lê de novo em 2 s e confere em 8 s (a troca cabo -> sem fio leva alguns segundos).
+        System.Windows.Threading.DispatcherTimer _devTimer;
+        int _devStep;
+
+        IntPtr DeviceHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            const int WM_DEVICECHANGE = 0x0219;
+            if (msg == WM_DEVICECHANGE)
+            {
+                if (_devTimer == null)
+                {
+                    _devTimer = new System.Windows.Threading.DispatcherTimer();
+                    _devTimer.Tick += (_, __) =>
+                    {
+                        _devTimer.Stop();
+                        _btRetries = 0;
+                        RefreshPeripherals(true);
+                        if (_devStep++ == 0) { _devTimer.Interval = TimeSpan.FromSeconds(6); _devTimer.Start(); }
+                    };
+                }
+                _devStep = 0;
+                _devTimer.Stop();
+                _devTimer.Interval = TimeSpan.FromSeconds(2);
+                _devTimer.Start();
+            }
+            return IntPtr.Zero;
         }
 
         // Todas as dicas do painel usam a caixinha do Vitals (a mesma das colunas dos gráficos),
@@ -481,7 +539,7 @@ namespace Vitals
             else if (_mainHeight > 0)
             {
                 SizeToContent = SizeToContent.Manual;
-                Height = Math.Min(_mainHeight, MaxHeight);
+                Height = SnapHeight(Math.Min(_mainHeight, MaxHeight));
             }
         }
 

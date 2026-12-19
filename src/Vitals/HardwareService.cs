@@ -222,6 +222,7 @@ namespace Vitals
             {
                 Key = "ram",
                 Icon = "ram",
+                HasDetail = true,
                 Title = "Memória RAM",
                 Model = string.IsNullOrWhiteSpace(_ram?.Model) ? "" : _ram.Model,
                 BarLabel = "Em uso · " + Pct(ramPct),

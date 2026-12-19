@@ -37,12 +37,15 @@ namespace Vitals
             RenderDetailAdjust();
             DetailScroll.ScrollToTop();
             if (key == "energy") ReadSleepTimeout();
+            if (key == "ram") StartRamSample();
         }
 
         /// <summary>Chamado a cada leitura do hardware com o painel aberto.</summary>
         public void RefreshDetail()
         {
             if (VM.Page != "detail" || _detailKey == null) return;
+            // RAM: lê a lista de programas fora da linha da tela; quando chega, a tela é redesenhada
+            if (_detailKey == "ram") { if ((DateTime.Now - _ramAt).TotalSeconds >= 1.8) StartRamSample(); return; }
             double every = _detailKey == "energy" ? 5 : _detailKey == "net" ? 3 : 2;
             if ((DateTime.Now - _detailAt).TotalSeconds < every) return;
             if ((DateTime.Now - LastWheel).TotalSeconds < 1.5) return;   // não redesenha no meio da rolagem
@@ -62,6 +65,7 @@ namespace Vitals
                 else if (_detailKey == "cpu") RenderPart(true);
                 else if (_detailKey == "gpu") RenderPart(false);
                 else if (_detailKey == "net") RenderNet();
+                else if (_detailKey == "ram") RenderRam();
             }
             catch (Exception ex) { Log.Write("detalhe: " + ex.Message); }
         }
@@ -69,6 +73,7 @@ namespace Vitals
         void RenderDetailAdjust()
         {
             DetailAdjust.Children.Clear();
+            if (_detailKey == "ram") return; // a RAM não tem ajustes
             DetailAdjust.Children.Add(SectionAt("Ajustes", 12));
             if (_detailKey == "energy") EnergyAdjust();
             else if (_detailKey == "cpu" || _detailKey == "gpu") PartAdjust(_detailKey == "cpu");

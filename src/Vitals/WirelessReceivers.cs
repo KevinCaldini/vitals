@@ -96,7 +96,7 @@ namespace Vitals
             public string Path;
             public SafeFileHandle Handle;
             public byte[] Last, Prev;
-            public DateTime LastAt;
+            public DateTime LastAt, StartedAt = DateTime.Now;
             public volatile bool Dead;
         }
 
@@ -120,6 +120,14 @@ namespace Vitals
                 present.Add(c.Path);
                 lock (_lock)
                 {
+                    // Escuta que parou de receber (o mouse foi para o cabo e voltou, o receptor reiniciou...):
+                    // fecha e abre de novo, em vez de ficar presa num canal que não recebe mais nada.
+                    if (_listeners.TryGetValue(c.Path, out var old0) && !old0.Dead &&
+                        (DateTime.Now - (old0.LastAt > old0.StartedAt ? old0.LastAt : old0.StartedAt)).TotalSeconds > 20)
+                    {
+                        Log.Write($"receptor: sem notícias há um tempo, reabrindo {c.Vid:X4}:{c.Pid:X4}");
+                        Stop(old0);
+                    }
                     if (!_listeners.TryGetValue(c.Path, out var l) || l.Dead)
                     {
                         l = StartListener(c);
@@ -134,7 +142,7 @@ namespace Vitals
             lock (_lock)
             {
                 foreach (var key in new List<string>(_listeners.Keys))
-                    if (!present.Contains(key) || _listeners[key].Dead) { try { _listeners[key].Handle.Dispose(); } catch { } _listeners.Remove(key); }
+                    if (!present.Contains(key)) { Stop(_listeners[key]); _listeners.Remove(key); }
 
                 foreach (var l in _listeners.Values)
                 {
@@ -157,6 +165,15 @@ namespace Vitals
             }
             return result;
         }
+
+        static void Stop(Listener l)
+        {
+            l.Dead = true;
+            try { CancelIoEx(l.Handle, IntPtr.Zero); } catch { }   // solta a leitura que está esperando
+            try { l.Handle.Dispose(); } catch { }
+        }
+
+        [DllImport("kernel32.dll")] static extern bool CancelIoEx(SafeFileHandle h, IntPtr overlapped);
 
         static string XentaName(byte model) => model switch
         {

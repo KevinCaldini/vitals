@@ -61,7 +61,7 @@ namespace Vitals
         bool _hasDetail;
         public bool HasDetail { get => _hasDetail; set { Set(ref _hasDetail, value); Raise(nameof(ExploreVisibility)); } }
         public Visibility ExploreVisibility => (_drives != null && _drives.Count > 0) || _hasDetail ? Visibility.Visible : Visibility.Collapsed;
-        public string ExploreTip => _drives != null && _drives.Count > 0 ? "Ver o que está ocupando espaço" : "Ver mais e ajustar";
+        public string ExploreTip => _drives != null && _drives.Count > 0 ? "Ver o que está ocupando espaço" : Key == "ram" ? "Ver quem está usando a memória" : "Ver mais e ajustar";
 
         public void Apply(ItemData d)
         {
@@ -92,6 +92,8 @@ namespace Vitals
         string _name; int _percent; PeripheralKind _kind; bool _charging;
         public bool Charging { get => _charging; set { Set(ref _charging, value); Raise(nameof(Tooltip)); } }
         public string Address { get; set; }
+        public DateTime LastSeen { get; set; } = DateTime.Now;
+        public int Misses { get; set; }
         public string Name { get => _name; set { Set(ref _name, value); Raise(nameof(Tooltip)); } }
         public PeripheralKind Kind { get => _kind; set { Set(ref _kind, value); Raise(nameof(Glyph)); } }
         public int Percent
@@ -130,22 +132,59 @@ namespace Vitals
 
         public ObservableCollection<PeripheralVM> Peripherals { get; } = new ObservableCollection<PeripheralVM>();
 
-        /// <summary>Atualiza os mini cards mantendo a ordem e sem recriar os que já existem.</summary>
+        /// <summary>
+        /// Atualiza os mini cards mantendo a ordem e sem recriar os que já existem.
+        /// Um aparelho que some numa leitura não some do rodapé na hora: ele pode estar trocando
+        /// do cabo para o sem fio, acordando ou o receptor reiniciando. Só sai depois de faltar
+        /// em duas leituras seguidas e por mais de 1 minuto. O mesmo aparelho visto por outro
+        /// caminho (cabo carregando x receptor) continua sendo o mesmo mini card.
+        /// </summary>
         public void ApplyPeripherals(List<PeripheralInfo> list)
         {
-            for (int i = Peripherals.Count - 1; i >= 0; i--)
-                if (!list.Exists(p => p.Address == Peripherals[i].Address)) Peripherals.RemoveAt(i);
-            for (int i = 0; i < list.Count; i++)
+            var now = DateTime.Now;
+            // um por aparelho: se o mesmo nome/tipo veio duas vezes (cabo e receptor), fica o que está carregando
+            var unique = new List<PeripheralInfo>();
+            foreach (var p in list)
             {
-                var info = list[i];
-                int at = -1;
-                for (int j = 0; j < Peripherals.Count; j++) if (Peripherals[j].Address == info.Address) { at = j; break; }
-                PeripheralVM vm;
-                if (at < 0) { vm = new PeripheralVM { Address = info.Address }; Peripherals.Insert(Math.Min(i, Peripherals.Count), vm); }
-                else { vm = Peripherals[at]; if (at != i && i < Peripherals.Count) Peripherals.Move(at, i); }
-                vm.Name = info.Name; vm.Kind = info.Kind; vm.Percent = info.Percent; vm.Charging = info.Charging;
+                int dup = unique.FindIndex(u => u.Kind == p.Kind && string.Equals(u.Name, p.Name, StringComparison.OrdinalIgnoreCase));
+                if (dup < 0) unique.Add(p);
+                else if (p.Charging && !unique[dup].Charging) unique[dup] = p;
             }
+
+            var matched = new HashSet<PeripheralVM>();
+            var order = new List<PeripheralVM>();
+            foreach (var info in unique)
+            {
+                var vm = Peripherals.FirstOrDefault(x => !matched.Contains(x) && x.Address == info.Address)
+                      ?? Peripherals.FirstOrDefault(x => !matched.Contains(x) && x.Kind == info.Kind && string.Equals(x.Name, info.Name, StringComparison.OrdinalIgnoreCase));
+                if (vm == null) vm = new PeripheralVM();
+                matched.Add(vm);
+                vm.Address = info.Address;
+                vm.Name = info.Name; vm.Kind = info.Kind; vm.Percent = info.Percent; vm.Charging = info.Charging;
+                vm.LastSeen = now; vm.Misses = 0;
+                order.Add(vm);
+            }
+            // os que não vieram desta vez: ficam no mesmo lugar por um tempo
+            foreach (var vm in Peripherals.ToList())
+            {
+                if (matched.Contains(vm)) continue;
+                vm.Misses++;
+                if (vm.Misses >= 2 && (now - vm.LastSeen).TotalSeconds > 60) { Peripherals.Remove(vm); continue; }
+                int at = Peripherals.IndexOf(vm);
+                order.Insert(Math.Min(at, order.Count), vm);
+            }
+            // aplica a ordem sem recriar os cards (sem piscar)
+            for (int i = 0; i < order.Count; i++)
+            {
+                int at = Peripherals.IndexOf(order[i]);
+                if (at < 0) Peripherals.Insert(i, order[i]);
+                else if (at != i) Peripherals.Move(at, i);
+            }
+            while (Peripherals.Count > order.Count) Peripherals.RemoveAt(Peripherals.Count - 1);
         }
+
+        /// <summary>Quantos aparelhos o rodapé mostra (para saber se algum sumiu na última leitura).</summary>
+        public int MissingPeripherals => Peripherals.Count(p => p.Misses > 0);
 
         bool _loading = true, _edit; string _notice;
         List<string> _order = Settings.LoadOrder();
@@ -169,11 +208,14 @@ namespace Vitals
 
         // páginas do painel: "main" (cards), "settings" (engrenagem), "notes" (notas de atualização)
         string _page = "main";
+        /// <summary>Antes de trocar de tela (de, para): a janela tira uma foto da tela atual para a transição.</summary>
+        public event Action<string, string> PageChanging;
         public string Page
         {
             get => _page;
             set
             {
+                if (value != _page) PageChanging?.Invoke(_page, value);
                 Set(ref _page, value);
                 foreach (var n in new[] { nameof(MainVisibility), nameof(SettingsVisibility), nameof(NotesVisibility), nameof(DiagVisibility), nameof(StartupVisibility), nameof(SpaceVisibility), nameof(DetailVisibility), nameof(BackVisibility), nameof(GearVisibility), nameof(HeaderText) }) Raise(n);
             }

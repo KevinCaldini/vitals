@@ -373,9 +373,18 @@
         <Border x:Name="Surface" Background="Transparent">
             <Grid>
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
                     <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- palco das telas: na troca de tela, a antiga (uma foto dela) sai para um lado
+                     e a nova entra pelo outro. Tudo fica recortado aqui dentro. -->
+                <Grid x:Name="StageClip" Grid.Row="0" ClipToBounds="True">
+                <Image x:Name="Ghost" Stretch="None" HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False" Visibility="Collapsed"/>
+                <Grid x:Name="Stage">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
                 <!-- cabeçalho -->
@@ -440,11 +449,10 @@
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <Grid Width="18" Height="18" VerticalAlignment="Center">
-                                <Ellipse Stroke="{DynamicResource C_4CC2FF}" StrokeThickness="1.3"/>
-                                <Path Data="M7,7.2 A2.1,2.1 0 1 1 9.9,9.2 C9.2,9.5 9,9.9 9,10.6 M9,12.8 L9,12.9" Stroke="{DynamicResource C_4CC2FF}" StrokeThickness="1.4"
-                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                            </Grid>
+                            <!-- caracol: lentidão -->
+                            <Path Width="19" Height="19" Stretch="Uniform" VerticalAlignment="Center"
+                                  Data="M17,9.5 A5.5,5.5 0 1 1 6,9.5 A5.5,5.5 0 1 1 17,9.5 Z M11.5,9.5 A0.9,0.9 0 0 1 13.3,9.5 A1.8,1.8 0 0 1 9.7,9.5 A2.7,2.7 0 0 1 15.1,9.5 M18.5,15 H5.2 A2.7,2.7 0 0 1 2.5,12.3 V9.8 M2.5,9.8 L1.4,6.6 M3.4,9.6 L4.4,6.6"
+                                  Stroke="{DynamicResource C_4CC2FF}" StrokeThickness="1.3" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                             <StackPanel Grid.Column="1" Margin="12,0,8,0" VerticalAlignment="Center">
                                 <TextBlock Text="Por que o PC está lento?" FontSize="13" FontWeight="SemiBold"/>
                                 <TextBlock Text="Descubra o culpado do momento e o que fazer" FontSize="11" Foreground="{DynamicResource C_A8A8A8}" Margin="0,1,0,0"/>
@@ -710,8 +718,11 @@
                     <StackPanel x:Name="NotesList" Margin="12,0,12,12"/>
                 </ScrollViewer>
 
+                </Grid>
+                </Grid>
+
                 <!-- rodapé -->
-                <Border Grid.Row="2" Background="{DynamicResource C_26000000}" BorderBrush="{DynamicResource C_14FFFFFF}" BorderThickness="0,1,0,0">
+                <Border Grid.Row="1" Background="{DynamicResource C_26000000}" BorderBrush="{DynamicResource C_14FFFFFF}" BorderThickness="0,1,0,0">
                     <Grid Margin="10,8">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
