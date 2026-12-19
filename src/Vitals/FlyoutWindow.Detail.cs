@@ -782,7 +782,7 @@ namespace Vitals
             head.Children.Add(left);
             var right = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 4) };
             right.Children.Add(Small("Mais quente hoje", HorizontalAlignment.Right));
-            right.Children.Add(new TextBlock { Text = hist.MaxToday.HasValue ? $"{Math.Round(hist.MaxToday.Value)} °C às {hist.MaxTodayAt:H}h{(hist.MaxTodayAt.Minute > 0 ? hist.MaxTodayAt.ToString("mm") : "")}" : "—", FontSize = 16, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 2, 0, 0) });
+            right.Children.Add(new TextBlock { Text = hist.MaxToday.HasValue ? $"{Math.Round(hist.MaxToday.Value)} °C às {hist.MaxTodayAt.Hour}h{(hist.MaxTodayAt.Minute > 0 ? hist.MaxTodayAt.ToString("mm") : "")}" : "—", FontSize = 16, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 2, 0, 0) });
             Grid.SetColumn(right, 1);
             head.Children.Add(right);
 

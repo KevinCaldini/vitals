@@ -122,16 +122,24 @@ namespace Vitals
                 {
                     // Escuta que parou de receber (o mouse foi para o cabo e voltou, o receptor reiniciou...):
                     // fecha e abre de novo, em vez de ficar presa num canal que não recebe mais nada.
+                    // O receptor fica quieto quando o mouse está parado, então só reabre depois de bastante tempo,
+                    // e a nova escuta herda a última leitura (o mini card não some por causa disso).
                     if (_listeners.TryGetValue(c.Path, out var old0) && !old0.Dead &&
-                        (DateTime.Now - (old0.LastAt > old0.StartedAt ? old0.LastAt : old0.StartedAt)).TotalSeconds > 20)
+                        (DateTime.Now - (old0.LastAt > old0.StartedAt ? old0.LastAt : old0.StartedAt)).TotalMinutes > 3)
                     {
                         Log.Write($"receptor: sem notícias há um tempo, reabrindo {c.Vid:X4}:{c.Pid:X4}");
                         Stop(old0);
                     }
                     if (!_listeners.TryGetValue(c.Path, out var l) || l.Dead)
                     {
+                        var prevL = l;
                         l = StartListener(c);
-                        if (l != null) { _listeners[c.Path] = l; started.Add(l); }
+                        if (l != null)
+                        {
+                            if (prevL?.Last != null) { l.Last = prevL.Last; l.Prev = prevL.Prev; l.LastAt = prevL.LastAt; }
+                            else started.Add(l);
+                            _listeners[c.Path] = l;
+                        }
                     }
                 }
             }
@@ -147,7 +155,9 @@ namespace Vitals
                 foreach (var l in _listeners.Values)
                 {
                     byte[] last = l.Last, prev = l.Prev;
-                    if (last == null || (DateTime.Now - l.LastAt).TotalSeconds > 15) continue; // mouse desligado/dormindo
+                    // sem quadro novo há um tempo = mouse parado ou dormindo: a bateria não muda tão rápido,
+                    // então continua mostrando a última leitura (até 10 min; depois disso deve estar desligado)
+                    if (last == null || (DateTime.Now - l.LastAt).TotalMinutes > 10) continue;
                     byte model = last[1], state = last[3], level = last[4];
                     bool agreed = prev != null && prev[1] == last[1] && prev[3] == last[3] && prev[4] == last[4];
                     int pct = -1; bool charging = false;

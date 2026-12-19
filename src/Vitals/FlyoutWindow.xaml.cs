@@ -183,7 +183,24 @@ namespace Vitals
 
         IntPtr DeviceHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
-            const int WM_DEVICECHANGE = 0x0219;
+            const int WM_DEVICECHANGE = 0x0219, WM_WINDOWPOSCHANGING = 0x0046;
+            // O painel fica sempre logo ABAIXO da barra de tarefas na ordem das janelas: assim a sombra
+            // dele nunca escurece a barra. Quando o Windows tenta trazê-lo para a frente (um clique,
+            // a dica que abre ao passar o mouse nos aparelhos...), a posição é corrigida aqui mesmo.
+            if (msg == WM_WINDOWPOSCHANGING && lParam != IntPtr.Zero)
+            {
+                var wp = Marshal.PtrToStructure<WINDOWPOS>(lParam);
+                if ((wp.flags & SWP_NOZORDER) == 0)
+                {
+                    var tray = Native.FindWindow("Shell_TrayWnd", null);
+                    if (tray != IntPtr.Zero && wp.hwndInsertAfter != tray)
+                    {
+                        wp.hwndInsertAfter = tray;
+                        Marshal.StructureToPtr(wp, lParam, false);
+                    }
+                }
+                return IntPtr.Zero;
+            }
             if (msg == WM_DEVICECHANGE)
             {
                 if (_devTimer == null)
@@ -311,6 +328,7 @@ namespace Vitals
         }
 
         const uint SWP_ASYNCWINDOWPOS = 0x4000;
+        [StructLayout(LayoutKind.Sequential)] struct WINDOWPOS { public IntPtr hwnd, hwndInsertAfter; public int x, y, cx, cy; public uint flags; }
         [DllImport("dwmapi.dll")] static extern int DwmFlush();
         [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
         [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hWnd, out RECT r);
