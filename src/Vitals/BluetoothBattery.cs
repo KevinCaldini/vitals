@@ -6,7 +6,7 @@ using System.Text;
 
 namespace Vitals
 {
-    public enum PeripheralKind { Headphone, Mouse, Keyboard, Gamepad }
+    public enum PeripheralKind { Headphone, Mouse, Keyboard, Gamepad, Unknown }
 
     public sealed class PeripheralInfo
     {
@@ -27,6 +27,7 @@ namespace Vitals
     public static class BluetoothBattery
     {
         static string _lastLog;
+        static List<HidColl> _hid = new List<HidColl>();
 
         public static List<PeripheralInfo> Read()
         {
@@ -35,6 +36,7 @@ namespace Vitals
             try { devs = AllDevices(); }
             catch (Exception ex) { Log.Write("bt: " + ex.Message); devs = new List<Dev>(); }
 
+            try { _hid = Hid.Enumerate(); } catch (Exception ex) { Log.Write("bt hid: " + ex.Message); _hid = new List<HidColl>(); }
             try { ReadClassic(devs, list); } catch (Exception ex) { Log.Write("bt clássico: " + ex.Message); }
             try { ReadLowEnergy(devs, list); } catch (Exception ex) { Log.Write("bt le: " + ex.Message); }
             try { list.AddRange(WirelessReceivers.Read()); } catch (Exception ex) { Log.Write("receptor: " + ex.Message); }
@@ -69,12 +71,15 @@ namespace Vitals
                     bool connected = info.fConnected || devs.Any(d => d.Connected && d.Id.StartsWith("BTHENUM\\DEV_" + addr));
                     if (connected)
                     {
-                        var kind = KindFromClass(info.ulClassofDevice) ?? KindFromName(info.szName);
+                        var kind = Classify(addr, info.szName, info.ulClassofDevice, devs, out string why);
                         int pct = -1;
                         foreach (var d in devs)
                             if (d.Id.Contains(addr) && d.Battery >= 0) { pct = Math.Max(pct, d.Battery); }
                         if (kind != null && pct >= 0 && pct <= 100 && !list.Any(p => p.Address == addr))
+                        {
                             list.Add(new PeripheralInfo { Address = addr, Name = info.szName, Kind = kind.Value, Percent = pct });
+                            LogKind(info.szName, kind.Value, why);
+                        }
                     }
                     info = new BLUETOOTH_DEVICE_INFO { dwSize = Marshal.SizeOf<BLUETOOTH_DEVICE_INFO>() };
                 } while (BluetoothFindNextDevice(h, ref info));
@@ -100,8 +105,8 @@ namespace Vitals
         {
             var n = (name ?? "").ToLowerInvariant();
             bool Has(params string[] w) => w.Any(n.Contains);
-            if (Has("keyboard", "teclado", "keys", "k380", "k780", "k400")) return PeripheralKind.Keyboard;
-            if (Has("mouse", "mx master", "mx anywhere", "mx ergo", "trackball", "m720", "m590")) return PeripheralKind.Mouse;
+            if (Has("keyboard", "teclado", "keys", "kbd", "k380", "k780", "k400", "k480", "k585", "keychron", "mx keys", "magic keyboard")) return PeripheralKind.Keyboard;
+            if (Has("mouse", "mx master", "mx anywhere", "mx ergo", "trackball", "trackpad", "touchpad", "m720", "m590", "magic mouse")) return PeripheralKind.Mouse;
             if (Has("controller", "gamepad", "controle", "xbox", "dualsense", "dualshock")) return PeripheralKind.Gamepad;
             if (Has("bud", "fone", "head", "airpods", "earphone", "earbud", "wh-", "wf-", "jbl", "tune", "galaxy buds", "soundcore", "qc", "beats"))
                 return PeripheralKind.Headphone;
@@ -123,19 +128,60 @@ namespace Vitals
                 var node = devs.FirstOrDefault(d => d.Id.StartsWith("BTHLE\\DEV_" + addr, StringComparison.OrdinalIgnoreCase));
                 string name = node?.Name ?? "Dispositivo Bluetooth";
 
-                // tipo: filhos HID da classe Mouse/Keyboard com o mesmo endereço
-                bool mouse = devs.Any(d => d.Class == "Mouse" && d.Id.Contains(addr));
-                bool kb = devs.Any(d => d.Class == "Keyboard" && d.Id.Contains(addr));
-                PeripheralKind? kind = KindFromName(name);
-                if (kind == null && mouse) kind = PeripheralKind.Mouse;
-                if (kind == null && kb) kind = PeripheralKind.Keyboard;
+                PeripheralKind? kind = Classify(addr, name, 0, devs, out string why);
                 if (kind == null) continue;
 
                 // lê do próprio aparelho: se não responder, não está conectado
                 int pct = ReadGattBattery(path);
                 if (pct < 0 || pct > 100) continue;
                 list.Add(new PeripheralInfo { Address = addr, Name = name, Kind = kind.Value, Percent = pct });
+                LogKind(name, kind.Value, why);
             }
+        }
+
+        // ---------- que tipo de aparelho é ----------
+        // Ordem: 1) as coleções HID do próprio aparelho (o que ele diz que é para o Windows),
+        // 2) a classe do Bluetooth (Class of Device), 3) o nome, só como último recurso.
+        // Sem nenhuma pista mas com entradas HID: ícone neutro (nunca "mouse" por padrão).
+
+        static readonly HashSet<string> _logged = new HashSet<string>();
+        static void LogKind(string name, PeripheralKind kind, string why)
+        {
+            string line = $"{name} = {kind} ({why})";
+            lock (_logged) if (!_logged.Add(line)) return;
+            Log.Write("bt tipo: " + line);
+        }
+
+        static PeripheralKind? Classify(string addr, string name, uint cod, List<Dev> devs, out string why)
+        {
+            string a = addr.ToLowerInvariant();
+            var colls = _hid.Where(c => c.Path != null && c.Path.ToLowerInvariant().Contains(a)).ToList();
+            bool kb = colls.Any(c => c.UsagePage == 0x01 && c.Usage == 0x06) || devs.Any(d => d.Class == "Keyboard" && d.Id.Contains(addr));
+            bool mouse = colls.Any(c => c.UsagePage == 0x01 && c.Usage == 0x02) || devs.Any(d => d.Class == "Mouse" && d.Id.Contains(addr));
+            bool pad = colls.Any(c => c.UsagePage == 0x01 && (c.Usage == 0x04 || c.Usage == 0x05));
+            bool media = colls.Any(c => (c.UsagePage == 0x0C && c.Usage == 0x01) || (c.UsagePage == 0x01 && c.Usage == 0x80));
+            var byName = KindFromName(name);
+
+            if (pad) { why = "HID: controle"; return PeripheralKind.Gamepad; }
+            if (kb && !mouse) { why = "HID: teclado"; return PeripheralKind.Keyboard; }
+            if (mouse && !kb) { why = "HID: mouse"; return PeripheralKind.Mouse; }
+            if (kb && mouse)
+            {
+                // Muitos teclados também têm uma parte "mouse" (touchpad, teclas de mídia) e muitos mouses
+                // têm uma parte "teclado" (botões de macro). Desempate: classe Bluetooth, nome, e teclas de mídia,
+                // que quase sempre só os teclados têm.
+                var cls = KindFromClass(cod);
+                if (cls == PeripheralKind.Keyboard || cls == PeripheralKind.Mouse) { why = "HID teclado+mouse, classe Bluetooth"; return cls; }
+                if (byName == PeripheralKind.Keyboard || byName == PeripheralKind.Mouse) { why = "HID teclado+mouse, nome"; return byName; }
+                why = media ? "HID teclado+mouse com teclas de mídia" : "HID teclado+mouse sem teclas de mídia";
+                return media ? PeripheralKind.Keyboard : PeripheralKind.Mouse;
+            }
+            var c2 = KindFromClass(cod);
+            if (c2 != null) { why = $"classe Bluetooth 0x{cod:X6}"; return c2; }
+            if (byName != null) { why = "nome"; return byName; }
+            if (colls.Count > 0) { why = "HID sem tipo conhecido"; return PeripheralKind.Unknown; }
+            why = "sem pistas";
+            return null;
         }
 
         static int ReadGattBattery(string path)

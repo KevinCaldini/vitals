@@ -95,20 +95,29 @@ namespace Vitals
         public DateTime LastSeen { get; set; } = DateTime.Now;
         public int Misses { get; set; }
         public string Name { get => _name; set { Set(ref _name, value); Raise(nameof(Tooltip)); } }
-        public PeripheralKind Kind { get => _kind; set { Set(ref _kind, value); Raise(nameof(Glyph)); } }
+        public PeripheralKind Kind { get => _kind; set { Set(ref _kind, value); Raise(nameof(Glyph)); Raise(nameof(Tooltip)); } }
         public int Percent
         {
             get => _percent;
             set { Set(ref _percent, value); Raise(nameof(PercentText)); Raise(nameof(DotBrush)); Raise(nameof(Tooltip)); }
         }
         public string PercentText => _percent + "%";
-        public string Tooltip => $"{_name}  ·  {_percent}%" + (_charging ? " (carregando)" : "");
+        public string KindText => _kind switch
+        {
+            PeripheralKind.Mouse => "Mouse",
+            PeripheralKind.Keyboard => "Teclado",
+            PeripheralKind.Gamepad => "Controle",
+            PeripheralKind.Headphone => "Fone",
+            _ => "Aparelho sem fio",
+        };
+        public string Tooltip => $"{_name}  ·  {KindText}  ·  {_percent}%" + (_charging ? " (carregando)" : "");
         public string Glyph => _kind switch
         {
             PeripheralKind.Mouse => "\uE962",
             PeripheralKind.Keyboard => "\uE765",
             PeripheralKind.Gamepad => "\uE7FC",
-            _ => "\uE7F6",
+            PeripheralKind.Headphone => "\uE7F6",
+            _ => "\uE772",   // aparelho genérico
         };
         // verde: 50% ou mais; amarelo: 20 a 49%; vermelho: abaixo de 20%
         public Brush DotBrush

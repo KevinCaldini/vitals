@@ -170,7 +170,22 @@ namespace Vitals
                         else if (!tens && level >= 1 && level <= 100) pct = level;
                     }
                     if (pct < 0) continue;
-                    result.Add(Info("xenta:" + l.Path, XentaName(model), PeripheralKind.Mouse, pct, charging));
+                    // modelo conhecido: é um mouse com nome certo. Desconhecido: o tipo vem das coleções HID
+                    // do receptor (teclado, mouse...) e o nome do próprio receptor, nunca "mouse" por padrão.
+                    string name = XentaName(model);
+                    var kind = PeripheralKind.Mouse;
+                    if (name == null)
+                    {
+                        var me = all.FirstOrDefault(x => string.Equals(x.Path, l.Path, StringComparison.OrdinalIgnoreCase));
+                        var siblings = me == null ? new List<HidColl>() : all.Where(x => x.DeviceKey == me.DeviceKey).ToList();
+                        string product = siblings.Select(x => x.Product).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
+                        kind = siblings.Count > 0 ? KindFromCollections(siblings, product) : PeripheralKind.Unknown;
+                        if (kind == PeripheralKind.Headphone) kind = PeripheralKind.Unknown; // este receptor não é de fone
+                        var pl = (product ?? "").ToLowerInvariant();
+                        if (pl.Contains("2.4g") || pl.Contains("usb") || pl.Contains("receiver") || pl.Contains("dongle") || pl.Length < 4) product = null;
+                        name = Clean(product, kind == PeripheralKind.Keyboard ? "Teclado sem fio" : kind == PeripheralKind.Mouse ? "Mouse sem fio" : "Aparelho sem fio");
+                    }
+                    result.Add(Info("xenta:" + l.Path, name, kind, pct, charging));
                 }
             }
             return result;
@@ -200,7 +215,7 @@ namespace Vitals
             0x10 => "Attack Shark X6",
             0x47 => "IO Nova SE",
             0x73 or 0x74 => "Inphic IN10 MAX",
-            _ => "Mouse sem fio",
+            _ => null,
         };
 
         static Listener StartListener(HidColl c)

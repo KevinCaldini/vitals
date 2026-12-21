@@ -93,7 +93,7 @@ namespace Vitals
             int px = (int)Math.Round(Math.Min(Math.Max(ActualHeight * 0.4, 90), 260) * scale);
             int from = TaskbarOnTop() ? -px : px;
             // já começa escondida atrás da barra de tarefas, antes do primeiro quadro
-            if (!wasVisible) { ComputeTarget(); MoveTo(_ty + from, true, false); }
+            if (!wasVisible) { ComputeTarget(); MoveTo(_ty + from, true, false); RaiseTaskbar(false); }
             Activate();
             var h = new WindowInteropHelper(this).Handle;
             Native.SetForegroundWindow(h);
@@ -183,22 +183,27 @@ namespace Vitals
 
         IntPtr DeviceHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
-            const int WM_DEVICECHANGE = 0x0219, WM_WINDOWPOSCHANGING = 0x0046;
-            // O painel fica sempre logo ABAIXO da barra de tarefas na ordem das janelas: assim a sombra
-            // dele nunca escurece a barra. Quando o Windows tenta trazê-lo para a frente (um clique,
-            // a dica que abre ao passar o mouse nos aparelhos...), a posição é corrigida aqui mesmo.
+            const int WM_DEVICECHANGE = 0x0219, WM_WINDOWPOSCHANGING = 0x0046, WM_WINDOWPOSCHANGED = 0x0047;
+            // Ordem das janelas, como nos painéis do próprio Windows:
+            //  • o painel vai para o topo da faixa "sempre visível" (HWND_TOPMOST), acima de enfeites de tela
+            //    de outros apps (como a neve do Utilo), que também são "sempre visíveis";
+            //  • logo em seguida a barra de tarefas desta tela sobe para cima dele. Assim a sombra do painel
+            //    nunca escurece a barra, e ele sai e entra por trás dela ao abrir e fechar.
+            // Menu Iniciar e Configurações rápidas ficam numa faixa acima de tudo isso e continuam por cima.
             if (msg == WM_WINDOWPOSCHANGING && lParam != IntPtr.Zero)
             {
                 var wp = Marshal.PtrToStructure<WINDOWPOS>(lParam);
-                if ((wp.flags & SWP_NOZORDER) == 0)
+                if ((wp.flags & SWP_NOZORDER) == 0 && wp.hwndInsertAfter != Native.HWND_TOPMOST)
                 {
-                    var tray = Native.FindWindow("Shell_TrayWnd", null);
-                    if (tray != IntPtr.Zero && wp.hwndInsertAfter != tray)
-                    {
-                        wp.hwndInsertAfter = tray;
-                        Marshal.StructureToPtr(wp, lParam, false);
-                    }
+                    wp.hwndInsertAfter = Native.HWND_TOPMOST;
+                    Marshal.StructureToPtr(wp, lParam, false);
                 }
+                return IntPtr.Zero;
+            }
+            if (msg == WM_WINDOWPOSCHANGED && lParam != IntPtr.Zero)
+            {
+                var wp = Marshal.PtrToStructure<WINDOWPOS>(lParam);
+                if ((wp.flags & SWP_NOZORDER) == 0 && (wp.flags & SWP_HIDEWINDOW) == 0) RaiseTaskbar();
                 return IntPtr.Zero;
             }
             if (msg == WM_DEVICECHANGE)
@@ -284,8 +289,9 @@ namespace Vitals
                     if (y != last)
                     {
                         last = y;
-                        Native.SetWindowPos(h, tray != IntPtr.Zero ? tray : Native.HWND_TOPMOST, x, y, 0, 0,
-                            Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+                        // só move: a ordem das janelas (painel no topo, barra por cima) já foi acertada antes
+                        Native.SetWindowPos(h, IntPtr.Zero, x, y, 0, 0,
+                            Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS | SWP_NOZORDER);
                     }
                     if (t >= 1) break;
                     if (DwmFlush() != 0) System.Threading.Thread.Sleep(8);
@@ -318,13 +324,7 @@ namespace Vitals
         void MoveTo(int y, bool underTaskbar, bool async)
         {
             var h = new WindowInteropHelper(this).Handle;
-            IntPtr after = Native.HWND_TOPMOST;
-            if (underTaskbar)
-            {
-                var tray = Native.FindWindow("Shell_TrayWnd", null);
-                if (tray != IntPtr.Zero) after = tray;
-            }
-            Native.SetWindowPos(h, after, _tx, y, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | (async ? SWP_ASYNCWINDOWPOS : 0));
+            Native.SetWindowPos(h, Native.HWND_TOPMOST, _tx, y, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | (async ? SWP_ASYNCWINDOWPOS : 0));
         }
 
         const uint SWP_ASYNCWINDOWPOS = 0x4000;
@@ -338,6 +338,19 @@ namespace Vitals
         // reservam bordas da tela, e aí o Vitals achava que a barra estava em cima.
         // Agora a própria janela da barra (Shell_TrayWnd / Shell_SecondaryTrayWnd) é a referência.
         enum Edge { Bottom, Top, Left, Right }
+
+        IntPtr _bar;   // a barra de tarefas da tela onde o painel abre
+
+        /// <summary>Põe a barra de tarefas desta tela logo acima do painel (sem ativar nada, sem esperar o Explorer).</summary>
+        void RaiseTaskbar(bool async = true)
+        {
+            var bar = _bar != IntPtr.Zero && IsWindow(_bar) ? _bar : Native.FindWindow("Shell_TrayWnd", null);
+            if (bar == IntPtr.Zero) return;
+            SetWindowPos(bar, Native.HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | (async ? SWP_ASYNCWINDOWPOS : 0));
+        }
+
+        [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
+        const uint SWP_HIDEWINDOW = 0x0080, SWP_NOOWNERZORDER = 0x0200;
 
         (Edge edge, System.Drawing.Rectangle rect)? FindTaskbar(System.Drawing.Rectangle screen)
         {
@@ -353,6 +366,7 @@ namespace Vitals
                     Edge e;
                     if (rc.Width >= rc.Height) e = rc.Top + rc.Height / 2 < screen.Top + screen.Height / 2 ? Edge.Top : Edge.Bottom;
                     else e = rc.Left + rc.Width / 2 < screen.Left + screen.Width / 2 ? Edge.Left : Edge.Right;
+                    _bar = h;
                     return (e, inter);
                 }
             }
