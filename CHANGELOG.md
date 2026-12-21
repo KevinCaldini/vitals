@@ -1,5 +1,10 @@
 # Notas de atualização do Vitals
 
+## 1.6.1
+- Corrigido: teclados sem fio (como o BA-KEY308) apareciam com o ícone de mouse no rodapé. O tipo de cada aparelho agora vem do que ele informa ao Windows, da classe do Bluetooth e do nome, e um aparelho sem pistas ganha um ícone neutro em vez de mouse.
+- A dica de cada aparelho no rodapé mostra o nome, o tipo e a bateria (por exemplo "BA-KEY308 · Teclado · 100%").
+- Corrigido: enfeites de tela de outros apps (como a neve do Utilo) apareciam na frente do painel. Agora o painel fica acima deles, e a barra de tarefas continua por cima do painel.
+
 ## 1.6.0
 - Novo: tela da Memória RAM. O card ganhou a setinha e mostra quanto está em uso, o que está em cache e quem está usando, separado em grupos (Navegadores, Jogos e launchers, Comunicação e social, Desenvolvimento e ferramentas, Mídia e criação, Sistema e Windows, Outros aplicativos). Cada grupo abre a lista dos programas, e os vários processos do mesmo programa (como o Chrome) viram uma linha só.
 - Novo: página da Internet. Clique na velocidade no topo do painel ou no contador da barra de tarefas para ver o provedor, a conexão, o teste de velocidade comparado ao seu plano e as quedas e oscilações das últimas 24 horas.
