@@ -183,23 +183,15 @@ namespace Vitals
 
         IntPtr DeviceHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
-            const int WM_DEVICECHANGE = 0x0219, WM_WINDOWPOSCHANGING = 0x0046, WM_WINDOWPOSCHANGED = 0x0047;
+            const int WM_DEVICECHANGE = 0x0219, WM_WINDOWPOSCHANGED = 0x0047;
             // Ordem das janelas, como nos painéis do próprio Windows:
-            //  • o painel vai para o topo da faixa "sempre visível" (HWND_TOPMOST), acima de enfeites de tela
+            //  • ao abrir, o painel vai para o topo da faixa "sempre visível" (HWND_TOPMOST), acima de enfeites de tela
             //    de outros apps (como a neve do Utilo), que também são "sempre visíveis";
             //  • logo em seguida a barra de tarefas desta tela sobe para cima dele. Assim a sombra do painel
             //    nunca escurece a barra, e ele sai e entra por trás dela ao abrir e fechar.
+            //  • a ordem pedida pelo Windows não é alterada (a dica que abre por cima do painel continua por cima);
+            //    só a barra é posta de volta acima dele sempre que ele muda de lugar na pilha.
             // Menu Iniciar e Configurações rápidas ficam numa faixa acima de tudo isso e continuam por cima.
-            if (msg == WM_WINDOWPOSCHANGING && lParam != IntPtr.Zero)
-            {
-                var wp = Marshal.PtrToStructure<WINDOWPOS>(lParam);
-                if ((wp.flags & SWP_NOZORDER) == 0 && wp.hwndInsertAfter != Native.HWND_TOPMOST)
-                {
-                    wp.hwndInsertAfter = Native.HWND_TOPMOST;
-                    Marshal.StructureToPtr(wp, lParam, false);
-                }
-                return IntPtr.Zero;
-            }
             if (msg == WM_WINDOWPOSCHANGED && lParam != IntPtr.Zero)
             {
                 var wp = Marshal.PtrToStructure<WINDOWPOS>(lParam);

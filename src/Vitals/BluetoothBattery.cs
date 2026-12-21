@@ -105,6 +105,8 @@ namespace Vitals
         {
             var n = (name ?? "").ToLowerInvariant();
             bool Has(params string[] w) => w.Any(n.Contains);
+            // "key" como palavra ou pedaço de modelo: BA-KEY308, Key-100, KeyMaster (mas não "monkey", "hockey")
+            if (System.Text.RegularExpressions.Regex.IsMatch(n, @"(^|[^a-z])key")) return PeripheralKind.Keyboard;
             if (Has("keyboard", "teclado", "keys", "kbd", "k380", "k780", "k400", "k480", "k585", "keychron", "mx keys", "magic keyboard")) return PeripheralKind.Keyboard;
             if (Has("mouse", "mx master", "mx anywhere", "mx ergo", "trackball", "trackpad", "touchpad", "m720", "m590", "magic mouse")) return PeripheralKind.Mouse;
             if (Has("controller", "gamepad", "controle", "xbox", "dualsense", "dualshock")) return PeripheralKind.Gamepad;
@@ -159,7 +161,9 @@ namespace Vitals
             bool kb = colls.Any(c => c.UsagePage == 0x01 && c.Usage == 0x06) || devs.Any(d => d.Class == "Keyboard" && d.Id.Contains(addr));
             bool mouse = colls.Any(c => c.UsagePage == 0x01 && c.Usage == 0x02) || devs.Any(d => d.Class == "Mouse" && d.Id.Contains(addr));
             bool pad = colls.Any(c => c.UsagePage == 0x01 && (c.Usage == 0x04 || c.Usage == 0x05));
-            bool media = colls.Any(c => (c.UsagePage == 0x0C && c.Usage == 0x01) || (c.UsagePage == 0x01 && c.Usage == 0x80));
+            bool media = colls.Any(c => (c.UsagePage == 0x0C && c.Usage == 0x01) || (c.UsagePage == 0x01 && c.Usage == 0x80))
+                      || devs.Any(d => d.Id.Contains(addr) && d.Name != null &&
+                                       System.Text.RegularExpressions.Regex.IsMatch(d.Name, "consumer|consumidor|system control|controlador do sistema|sistema compat", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
             var byName = KindFromName(name);
 
             if (pad) { why = "HID: controle"; return PeripheralKind.Gamepad; }
