@@ -62,19 +62,22 @@ Section "Vitals" SecMain
   nsExec::Exec 'taskkill /F /IM Vitals.exe'
   Sleep 800
 
+  InitPluginsDir   ; pasta temporária própria do instalador, com nome aleatório
+
   ; .NET 10 Desktop Runtime
   FindFirst $0 $1 "$PROGRAMFILES64\dotnet\shared\Microsoft.WindowsDesktop.App\10.*"
   FindClose $0
   ${If} $1 == ""
     DetailPrint "Baixando o .NET 10 Desktop Runtime da Microsoft (cerca de 55 MB)..."
-    nsExec::ExecToLog `powershell -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol=3072; $$ProgressPreference='SilentlyContinue'; Invoke-WebRequest -UseBasicParsing -Uri 'https://aka.ms/dotnet/10.0/windowsdesktop-runtime-win-x64.exe' -OutFile '$TEMP\vitals-dotnet10.exe'"`
+    ; o arquivo só fica se tiver a assinatura válida da Microsoft (senão é apagado e não roda)
+    nsExec::ExecToLog `powershell -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol=3072; $$ProgressPreference='SilentlyContinue'; $$f='$PLUGINSDIR\vitals-dotnet10.exe'; Invoke-WebRequest -UseBasicParsing -Uri 'https://aka.ms/dotnet/10.0/windowsdesktop-runtime-win-x64.exe' -OutFile $$f; $$s=Get-AuthenticodeSignature $$f; if ($$s.Status -ne 'Valid' -or $$s.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { Write-Output ('assinatura recusada: ' + $$s.Status + ' ' + $$s.SignerCertificate.Subject); Remove-Item $$f -Force; exit 1 }"`
     Pop $2
-    ${If} ${FileExists} "$TEMP\vitals-dotnet10.exe"
+    ${If} ${FileExists} "$PLUGINSDIR\vitals-dotnet10.exe"
       DetailPrint "Instalando o .NET 10 Desktop Runtime..."
-      ExecWait '"$TEMP\vitals-dotnet10.exe" /install /quiet /norestart' $3
-      Delete "$TEMP\vitals-dotnet10.exe"
+      ExecWait '"$PLUGINSDIR\vitals-dotnet10.exe" /install /quiet /norestart' $3
+      Delete "$PLUGINSDIR\vitals-dotnet10.exe"
     ${Else}
-      MessageBox MB_ICONEXCLAMATION "Não consegui baixar o .NET 10 Desktop Runtime. Verifique a internet ou instale manualmente em: https://dotnet.microsoft.com/download/dotnet/10.0 (opção .NET Desktop Runtime x64)."
+      MessageBox MB_ICONEXCLAMATION "Não consegui baixar o .NET 10 Desktop Runtime (ou o arquivo não tinha a assinatura da Microsoft). Verifique a internet ou instale manualmente em: https://dotnet.microsoft.com/download/dotnet/10.0 (opção .NET Desktop Runtime x64)."
     ${EndIf}
   ${EndIf}
 
@@ -83,12 +86,13 @@ Section "Vitals" SecMain
   ReadRegStr $4 HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\PawnIO" "DisplayVersion"
   ${If} ${Errors}
     DetailPrint "Baixando o driver PawnIO (temperatura do processador e fans)..."
-    nsExec::ExecToLog `powershell -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol=3072; $$ProgressPreference='SilentlyContinue'; Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/namazso/PawnIO.Setup/releases/latest/download/PawnIO_setup.exe' -OutFile '$TEMP\PawnIO_setup.exe'"`
+    ; só roda com a assinatura válida do autor do PawnIO (namazso)
+    nsExec::ExecToLog `powershell -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol=3072; $$ProgressPreference='SilentlyContinue'; $$f='$PLUGINSDIR\PawnIO_setup.exe'; Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/namazso/PawnIO.Setup/releases/latest/download/PawnIO_setup.exe' -OutFile $$f; $$s=Get-AuthenticodeSignature $$f; if ($$s.Status -ne 'Valid' -or $$s.SignerCertificate.Subject -notmatch 'namazso') { Write-Output ('assinatura recusada: ' + $$s.Status + ' ' + $$s.SignerCertificate.Subject); Remove-Item $$f -Force; exit 1 }"`
     Pop $2
-    ${If} ${FileExists} "$TEMP\PawnIO_setup.exe"
+    ${If} ${FileExists} "$PLUGINSDIR\PawnIO_setup.exe"
       DetailPrint "Instalando o driver PawnIO..."
-      ExecWait '"$TEMP\PawnIO_setup.exe" -install -silent' $3
-      Delete "$TEMP\PawnIO_setup.exe"
+      ExecWait '"$PLUGINSDIR\PawnIO_setup.exe" -install -silent' $3
+      Delete "$PLUGINSDIR\PawnIO_setup.exe"
     ${Else}
       DetailPrint "Não consegui baixar o PawnIO. O Vitals funciona, mas sem a temperatura do processador e os fans."
     ${EndIf}

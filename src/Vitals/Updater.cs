@@ -107,16 +107,21 @@ namespace Vitals
                     using var fs = File.Create(tmp);
                     await resp.Content.CopyToAsync(fs);
                 }
-                if (info.Sha256 != null)
+                // sem a conferência (SHA-256) não instala nada: o GitHub informa, e o latest.json do repositório também
+                if (string.IsNullOrEmpty(info.Sha256)) info.Sha256 = await HashFromManifestAsync(info);
+                if (string.IsNullOrEmpty(info.Sha256))
                 {
-                    using var fs = File.OpenRead(tmp);
-                    var hash = Convert.ToHexString(SHA256.HashData(fs));
-                    if (!hash.Equals(info.Sha256, StringComparison.OrdinalIgnoreCase))
-                    {
-                        Log.Write("atualização: arquivo baixado não confere, descartado");
-                        File.Delete(tmp);
-                        return false;
-                    }
+                    Log.Write("atualização: sem SHA-256 para conferir o arquivo, descartado");
+                    File.Delete(tmp);
+                    return false;
+                }
+                bool ok;
+                using (var fs = File.OpenRead(tmp)) ok = HashMatches(fs, info.Sha256);
+                if (!ok)
+                {
+                    Log.Write("atualização: arquivo baixado não confere, descartado");
+                    File.Delete(tmp);
+                    return false;
                 }
                 if (File.Exists(file)) File.Delete(file);
                 File.Move(tmp, file);
@@ -133,6 +138,34 @@ namespace Vitals
             }
         }
 
+        static bool HashMatches(Stream s, string expected)
+        {
+            s.Position = 0;
+            var hash = Convert.ToHexString(SHA256.HashData(s));
+            return hash.Equals(expected?.Trim(), StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>SHA-256 do updates/latest.json do repositório, se for da mesma versão e do mesmo arquivo.</summary>
+        static async Task<string> HashFromManifestAsync(UpdateInfo info)
+        {
+            try
+            {
+                var json = await Http.GetStringAsync($"https://raw.githubusercontent.com/{Repo}/main/updates/latest.json");
+                using var doc = JsonDocument.Parse(json);
+                var r = doc.RootElement;
+                var ver = r.GetProperty("version").GetString();
+                var file = r.GetProperty("file").GetString();
+                if (Version.TryParse(ver, out var v) && new Version(v.Major, v.Minor, Math.Max(0, v.Build)) == info.Version &&
+                    info.Url != null && info.Url.EndsWith("/" + file, StringComparison.OrdinalIgnoreCase))
+                {
+                    var h = r.GetProperty("sha256").GetString();
+                    if (h != null && h.Length == 64) return h;
+                }
+            }
+            catch (Exception ex) { Log.Write("atualização: latest.json indisponível (" + ex.Message + ")"); }
+            return null;
+        }
+
         /// <summary>Roda o instalador em modo silencioso. Ele fecha o Vitals, instala e abre de novo.</summary>
         public static bool Install()
         {
@@ -140,8 +173,20 @@ namespace Vitals
             if (info?.LocalFile == null || !File.Exists(info.LocalFile)) return false;
             TempHistory.SaveAll(); // o instalador fecha o Vitals: guarda o gráfico de temperatura antes
             try { EnergyMeter.Instance.Save(); } catch { }
+            FileStream guard = null;
             try
             {
+                // confere de novo logo antes de rodar como administrador, com o arquivo travado contra escrita
+                // (ninguém consegue trocar o instalador entre a conferência e o início)
+                guard = new FileStream(info.LocalFile, FileMode.Open, FileAccess.Read, FileShare.Read);
+                if (string.IsNullOrEmpty(info.Sha256) || !HashMatches(guard, info.Sha256))
+                {
+                    Log.Write("atualização: o instalador mudou depois de baixado, descartado");
+                    guard.Dispose(); guard = null;
+                    try { File.Delete(info.LocalFile); } catch { }
+                    Ready = null;
+                    return false;
+                }
                 var psi = new ProcessStartInfo(info.LocalFile, "/S /UPDATE") { UseShellExecute = true };
                 if (!App.IsElevatedProcess) psi.Verb = "runas"; // já administrador: o Windows não pergunta nada
                 Process.Start(psi);
@@ -154,6 +199,7 @@ namespace Vitals
                 Log.Write("atualização: instalador não iniciado (" + ex.Message + ")");
                 return false;
             }
+            finally { guard?.Dispose(); }
         }
 
         /// <summary>Procura e baixa sozinho, sem incomodar. Avisa só quando a versão nova estiver pronta.</summary>
