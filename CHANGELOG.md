@@ -1,5 +1,9 @@
 # Notas de atualização do Vitals
 
+## 1.7.1
+- Segurança: a atualização automática só é instalada depois de conferida (SHA-256), e é conferida de novo logo antes de rodar, com o arquivo travado contra troca.
+- Segurança: na instalação, o .NET só roda com a assinatura da Microsoft, e o driver PawnIO só roda com a assinatura do autor dele.
+
 ## 1.7.0
 - Novo: na tela de espaço de cada disco, os grupos (Jogos, Aplicativos, Downloads...) abrem e mostram o que tem dentro, do maior para o menor. Cada item tem "Abrir pasta", e jogos e programas têm "Desinstalar", que abre o desinstalador oficial (ou a Steam). Quando não dá para saber qual é, abre "Aplicativos instalados" do Windows. O Vitals nunca apaga arquivos.
 - Novo: o histórico de temperatura do Processador e da Placa de vídeo agora fica salvo e não zera ao fechar o Vitals, reiniciar o PC ou atualizar. As horas em que o Vitals estava fechado ficam vazias.
