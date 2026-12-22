@@ -146,6 +146,11 @@ namespace Vitals
             }
             int gen = ++_btGen;
             _btLast = _btStarted = DateTime.Now;
+            VM.BeginPeripheralSearch();
+            // trava de segurança: se a leitura não voltar em 20 s, a rodinha para e o aparelho fica "desligado"
+            var guard = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
+            guard.Tick += (_, __) => { guard.Stop(); if (gen == _btGen && System.Threading.Volatile.Read(ref _btBusy) == 1) VM.EndPeripheralSearch(); };
+            guard.Start();
             System.Threading.Tasks.Task.Run(() =>
             {
                 System.Collections.Generic.List<PeripheralInfo> list = null;
@@ -153,6 +158,7 @@ namespace Vitals
                 catch (Exception ex) { Log.Write("bt: " + ex.Message); }
                 if (gen != _btGen) return; // uma leitura mais nova já assumiu
                 System.Threading.Interlocked.Exchange(ref _btBusy, 0);
+                if (list == null) Dispatcher.BeginInvoke(new Action(() => { if (gen == _btGen) VM.EndPeripheralSearch(); }));
                 if (list != null) Dispatcher.BeginInvoke(new Action(() =>
                 {
                     if (gen != _btGen) return;

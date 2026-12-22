@@ -101,7 +101,25 @@ namespace Vitals
             get => _percent;
             set { Set(ref _percent, value); Raise(nameof(PercentText)); Raise(nameof(DotBrush)); Raise(nameof(Tooltip)); }
         }
-        public string PercentText => _percent + "%";
+        public string PercentText => _offline ? "—" : _percent + "%";
+
+        // Estado da procura: "procurando" mostra a rodinha no lugar da porcentagem;
+        // "desligado" aparece só depois que a procura terminou sem achar o aparelho.
+        bool _searching, _offline;
+        public bool Searching
+        {
+            get => _searching;
+            set { Set(ref _searching, value); Raise(nameof(SpinnerVisibility)); Raise(nameof(ValueVisibility)); Raise(nameof(DotBrush)); Raise(nameof(Tooltip)); }
+        }
+        public bool Offline
+        {
+            get => _offline;
+            set { Set(ref _offline, value); Raise(nameof(PercentText)); Raise(nameof(DotBrush)); Raise(nameof(Tooltip)); Raise(nameof(CardOpacity)); }
+        }
+        public bool IsPlaceholder { get; set; }   // "procurando aparelhos" quando ainda não se conhece nenhum
+        public Visibility SpinnerVisibility => _searching ? Visibility.Visible : Visibility.Collapsed;
+        public Visibility ValueVisibility => _searching ? Visibility.Collapsed : Visibility.Visible;
+        public double CardOpacity => _offline && !_searching ? 0.6 : 1;
         public string KindText => _kind switch
         {
             PeripheralKind.Mouse => "Mouse",
@@ -110,7 +128,10 @@ namespace Vitals
             PeripheralKind.Headphone => "Fone",
             _ => "Aparelho sem fio",
         };
-        public string Tooltip => $"{_name}  ·  {KindText}  ·  {_percent}%" + (_charging ? " (carregando)" : "");
+        public string Tooltip => IsPlaceholder ? "Procurando fones, mouses e teclados sem fio..."
+            : _searching ? $"{_name}  ·  {KindText}  ·  procurando..."
+            : _offline ? $"{_name}  ·  {KindText}  ·  desligado ou fora de alcance"
+            : $"{_name}  ·  {KindText}  ·  {_percent}%" + (_charging ? " (carregando)" : "");
         public string Glyph => _kind switch
         {
             PeripheralKind.Mouse => "\uE962",
@@ -124,7 +145,7 @@ namespace Vitals
         {
             get
             {
-                var c = _percent >= 50 ? Theme.Rgb(0x6C, 0xCB, 0x5F) : _percent >= 20 ? Theme.Rgb(0xFF, 0xC8, 0x57) : Theme.Rgb(0xFF, 0x6B, 0x6B);
+                var c = _searching || _offline ? Theme.Rgb(0x8C, 0x8C, 0x8C) : _percent >= 50 ? Theme.Rgb(0x6C, 0xCB, 0x5F) : _percent >= 20 ? Theme.Rgb(0xFF, 0xC8, 0x57) : Theme.Rgb(0xFF, 0x6B, 0x6B);
                 var b = new SolidColorBrush(c); b.Freeze(); return b;
             }
         }
@@ -171,13 +192,17 @@ namespace Vitals
                 vm.Address = info.Address;
                 vm.Name = info.Name; vm.Kind = info.Kind; vm.Percent = info.Percent; vm.Charging = info.Charging;
                 vm.LastSeen = now; vm.Misses = 0;
+                vm.Searching = false; vm.Offline = false;
                 order.Add(vm);
             }
             // os que não vieram desta vez: ficam no mesmo lugar por um tempo
             foreach (var vm in Peripherals.ToList())
             {
                 if (matched.Contains(vm)) continue;
+                if (vm.IsPlaceholder) { Peripherals.Remove(vm); continue; }
                 vm.Misses++;
+                vm.Searching = false;
+                vm.Offline = true;   // a procura terminou e ele não respondeu
                 if (vm.Misses >= 2 && (now - vm.LastSeen).TotalSeconds > 60) { Peripherals.Remove(vm); continue; }
                 int at = Peripherals.IndexOf(vm);
                 order.Insert(Math.Min(at, order.Count), vm);
@@ -192,8 +217,31 @@ namespace Vitals
             while (Peripherals.Count > order.Count) Peripherals.RemoveAt(Peripherals.Count - 1);
         }
 
+        /// <summary>
+        /// Uma procura começou: os aparelhos sem notícia recente ganham a rodinha, e se o rodapé
+        /// ainda está vazio aparece um mini card "procurando".
+        /// </summary>
+        public void BeginPeripheralSearch()
+        {
+            var now = DateTime.Now;
+            foreach (var p in Peripherals)
+                if (!p.IsPlaceholder && (p.Misses > 0 || p.Offline || (now - p.LastSeen).TotalSeconds > 45)) p.Searching = true;
+            if (Peripherals.Count == 0)
+                Peripherals.Add(new PeripheralVM { Address = "__procurando", IsPlaceholder = true, Name = "Procurando", Kind = PeripheralKind.Unknown, Searching = true });
+        }
+
+        /// <summary>A procura demorou demais ou falhou: nada fica girando para sempre.</summary>
+        public void EndPeripheralSearch()
+        {
+            foreach (var p in Peripherals.ToList())
+            {
+                if (p.IsPlaceholder) { Peripherals.Remove(p); continue; }
+                if (p.Searching) { p.Searching = false; p.Offline = true; }
+            }
+        }
+
         /// <summary>Quantos aparelhos o rodapé mostra (para saber se algum sumiu na última leitura).</summary>
-        public int MissingPeripherals => Peripherals.Count(p => p.Misses > 0);
+        public int MissingPeripherals => Peripherals.Count(p => p.Misses > 0 && !p.IsPlaceholder);
 
         bool _loading = true, _edit; string _notice;
         List<string> _order = Settings.LoadOrder();

@@ -736,14 +736,34 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <Border Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1"
-                                            CornerRadius="4" Padding="7,3,8,3" Margin="0,0,6,0"
+                                            CornerRadius="4" Padding="7,3,8,3" Margin="0,0,6,0" Opacity="{Binding CardOpacity}"
                                             MouseEnter="OnPeripheralEnter" MouseLeave="OnPeripheralLeave">
                                         <StackPanel Orientation="Horizontal">
                                             <Ellipse Width="7" Height="7" Fill="{Binding DotBrush}" VerticalAlignment="Center"/>
                                             <TextBlock Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14"
                                                        Foreground="{DynamicResource C_D0D0D0}" VerticalAlignment="Center" Margin="6,0,0,0"/>
-                                            <TextBlock Text="{Binding PercentText}" FontSize="12" Foreground="{DynamicResource C_F2F2F2}"
-                                                       VerticalAlignment="Center" Margin="7,0,0,0"/>
+                                            <!-- a porcentagem e a rodinha ocupam o mesmo lugar: o mini card não muda de tamanho -->
+                                            <Grid Margin="7,0,0,0" VerticalAlignment="Center" MinWidth="28">
+                                                <TextBlock Text="{Binding PercentText}" FontSize="12" Foreground="{DynamicResource C_F2F2F2}"
+                                                           VerticalAlignment="Center" Visibility="{Binding ValueVisibility}"/>
+                                                <!-- procurando o aparelho: anel girando, no centro do espaço da porcentagem -->
+                                                <Path Width="12" Height="12" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                      Data="M6,1 A5,5 0 1 1 1,6" Stroke="{DynamicResource C_4CC2FF}" StrokeThickness="1.6"
+                                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" Stretch="None"
+                                                      RenderTransformOrigin="0.5,0.5" Visibility="{Binding SpinnerVisibility}">
+                                                    <Path.RenderTransform><RotateTransform/></Path.RenderTransform>
+                                                    <Path.Triggers>
+                                                        <EventTrigger RoutedEvent="Loaded">
+                                                            <BeginStoryboard>
+                                                                <Storyboard>
+                                                                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)"
+                                                                                     From="0" To="360" Duration="0:0:0.9" RepeatBehavior="Forever"/>
+                                                                </Storyboard>
+                                                            </BeginStoryboard>
+                                                        </EventTrigger>
+                                                    </Path.Triggers>
+                                                </Path>
+                                            </Grid>
                                         </StackPanel>
                                     </Border>
                                 </DataTemplate>
