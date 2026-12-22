@@ -1,5 +1,10 @@
 # Notas de atualização do Vitals
 
+## 1.7.0
+- Novo: na tela de espaço de cada disco, os grupos (Jogos, Aplicativos, Downloads...) abrem e mostram o que tem dentro, do maior para o menor. Cada item tem "Abrir pasta", e jogos e programas têm "Desinstalar", que abre o desinstalador oficial (ou a Steam). Quando não dá para saber qual é, abre "Aplicativos instalados" do Windows. O Vitals nunca apaga arquivos.
+- Novo: o histórico de temperatura do Processador e da Placa de vídeo agora fica salvo e não zera ao fechar o Vitals, reiniciar o PC ou atualizar. As horas em que o Vitals estava fechado ficam vazias.
+- Visual: os mini cards dos aparelhos no rodapé mostram uma rodinha enquanto o Vitals procura, e ficam apagados quando o aparelho está desligado.
+
 ## 1.6.1
 - Corrigido: teclados sem fio (como o BA-KEY308) apareciam com o ícone de mouse no rodapé. O tipo de cada aparelho agora vem do que ele informa ao Windows, da classe do Bluetooth e do nome, e um aparelho sem pistas ganha um ícone neutro em vez de mouse.
 - A dica de cada aparelho no rodapé mostra o nome, o tipo e a bateria (por exemplo "BA-KEY308 · Teclado · 100%").
