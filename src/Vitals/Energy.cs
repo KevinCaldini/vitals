@@ -506,42 +506,142 @@ namespace Vitals
     }
 
     // Temperatura máxima de cada hora (últimas 12 horas) para as telas do processador e da placa de vídeo.
+    /// <summary>
+    /// Temperatura do processador e da placa de vídeo, hora a hora (a máxima de cada hora).
+    /// Fica guardada em %LOCALAPPDATA%\Vitals\temperature_history.json, fora da pasta do programa:
+    /// fechar o Vitals, reiniciar o PC ou atualizar o Vitals não apaga o gráfico.
+    /// As horas em que o Vitals estava fechado ficam vazias no gráfico (nada é inventado).
+    /// </summary>
     public sealed class TempHistory
     {
         public static readonly TempHistory Cpu = new TempHistory(), Gpu = new TempHistory();
+        const int KeepHours = 48;                 // guarda 2 dias; o gráfico mostra as últimas 12 horas
+        const int Schema = 1;
+        static readonly string FilePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vitals", "temperature_history.json");
+        static DateTime _lastSave = DateTime.UtcNow;
+        static bool _loaded;
+
         readonly object _lock = new object();
-        readonly SortedDictionary<DateTime, double> _hours = new SortedDictionary<DateTime, double>();
+        readonly SortedDictionary<DateTime, double> _hours = new SortedDictionary<DateTime, double>();   // chave: início da hora, em UTC
         public double? MaxToday { get; private set; }
-        public DateTime MaxTodayAt { get; private set; }
+        public DateTime MaxTodayAt { get; private set; }  // hora local
         DateTime _day = DateTime.Today;
+        bool _dirty;
+
+        static DateTime HourUtc(DateTime utc) => new DateTime(utc.Year, utc.Month, utc.Day, utc.Hour, 0, 0, DateTimeKind.Utc);
 
         public void Add(double? t)
         {
-            if (!t.HasValue) return;
-            var now = DateTime.Now;
-            var h = new DateTime(now.Year, now.Month, now.Day, now.Hour, 0, 0);
+            if (!t.HasValue || double.IsNaN(t.Value)) return;
+            EnsureLoaded();
+            var utc = DateTime.UtcNow;
+            var h = HourUtc(utc);
             lock (_lock)
             {
                 _hours[h] = _hours.TryGetValue(h, out var v) ? Math.Max(v, t.Value) : t.Value;
-                foreach (var k in _hours.Keys.Where(k => k < h.AddHours(-11)).ToList()) _hours.Remove(k);
+                foreach (var k in _hours.Keys.Where(k => k < h.AddHours(-KeepHours)).ToList()) _hours.Remove(k);
                 if (_day != DateTime.Today) { _day = DateTime.Today; MaxToday = null; }
-                if (!MaxToday.HasValue || t.Value > MaxToday) { MaxToday = t.Value; MaxTodayAt = now; }
+                if (!MaxToday.HasValue || t.Value > MaxToday) { MaxToday = t.Value; MaxTodayAt = DateTime.Now; }
+                _dirty = true;
             }
+            // grava no disco no máximo a cada minuto (não a cada leitura do sensor)
+            if (this == Gpu && (utc - _lastSave).TotalSeconds >= 60) { _lastSave = utc; SaveAll(); }
         }
 
-        // 12 valores (null quando o Vitals não estava aberto), do mais antigo até a hora atual
+        // 12 valores (null quando o Vitals não estava aberto), do mais antigo até a hora atual (hora local)
         public List<(DateTime Hour, double? Max)> Last12()
         {
-            var now = DateTime.Now;
-            var h = new DateTime(now.Year, now.Month, now.Day, now.Hour, 0, 0);
+            EnsureLoaded();
+            var h = HourUtc(DateTime.UtcNow);
             var r = new List<(DateTime, double?)>();
             lock (_lock)
                 for (int i = 11; i >= 0; i--)
                 {
                     var k = h.AddHours(-i);
-                    r.Add((k, _hours.TryGetValue(k, out var v) ? v : (double?)null));
+                    r.Add((k.ToLocalTime(), _hours.TryGetValue(k, out var v) ? v : (double?)null));
                 }
             return r;
+        }
+
+        // ---------------- arquivo ----------------
+
+        sealed class FileData
+        {
+            public int Schema { get; set; }
+            public Dictionary<string, double> Cpu { get; set; }
+            public Dictionary<string, double> Gpu { get; set; }
+            public double? CpuMaxToday { get; set; }
+            public double? GpuMaxToday { get; set; }
+            public DateTime? CpuMaxTodayAt { get; set; }
+            public DateTime? GpuMaxTodayAt { get; set; }
+        }
+
+        static readonly object _fileLock = new object();
+
+        /// <summary>Lê o arquivo uma vez (arquivo faltando, vazio ou estragado: começa do zero, sem travar).</summary>
+        public static void EnsureLoaded()
+        {
+            if (_loaded) return;
+            lock (_fileLock)
+            {
+                if (_loaded) return;
+                _loaded = true;
+                try
+                {
+                    if (!File.Exists(FilePath)) return;
+                    var json = File.ReadAllText(FilePath);
+                    if (string.IsNullOrWhiteSpace(json)) return;
+                    var d = JsonSerializer.Deserialize<FileData>(json);
+                    if (d == null || d.Schema != Schema) return;
+                    Cpu.Import(d.Cpu, d.CpuMaxToday, d.CpuMaxTodayAt);
+                    Gpu.Import(d.Gpu, d.GpuMaxToday, d.GpuMaxTodayAt);
+                }
+                catch (Exception ex) { Log.Write("temperaturas: arquivo ignorado (" + ex.Message + ")"); }
+            }
+        }
+
+        void Import(Dictionary<string, double> hours, double? maxToday, DateTime? maxAt)
+        {
+            if (hours == null) return;
+            var limit = HourUtc(DateTime.UtcNow).AddHours(-KeepHours);
+            lock (_lock)
+            {
+                foreach (var kv in hours)
+                    if (DateTime.TryParse(kv.Key, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var k) && k >= limit && kv.Value > 0 && kv.Value < 150)
+                        _hours[HourUtc(k)] = _hours.TryGetValue(HourUtc(k), out var v) ? Math.Max(v, kv.Value) : kv.Value;
+                if (maxToday.HasValue && maxAt.HasValue && maxAt.Value.ToLocalTime().Date == DateTime.Today)
+                { MaxToday = maxToday; MaxTodayAt = maxAt.Value.ToLocalTime(); }
+            }
+        }
+
+        Dictionary<string, double> Export()
+        {
+            lock (_lock) { _dirty = false; return _hours.ToDictionary(kv => kv.Key.ToString("o", CultureInfo.InvariantCulture), kv => Math.Round(kv.Value, 1)); }
+        }
+
+        /// <summary>Grava (arquivo temporário e troca, para nunca ficar pela metade). Chamado a cada minuto e ao sair/atualizar.</summary>
+        public static void SaveAll()
+        {
+            try
+            {
+                EnsureLoaded();
+                if (!Cpu._dirty && !Gpu._dirty && File.Exists(FilePath)) return;
+                var d = new FileData
+                {
+                    Schema = Schema, Cpu = Cpu.Export(), Gpu = Gpu.Export(),
+                    CpuMaxToday = Cpu.MaxToday, GpuMaxToday = Gpu.MaxToday,
+                    CpuMaxTodayAt = Cpu.MaxToday.HasValue ? Cpu.MaxTodayAt.ToUniversalTime() : null,
+                    GpuMaxTodayAt = Gpu.MaxToday.HasValue ? Gpu.MaxTodayAt.ToUniversalTime() : null,
+                };
+                lock (_fileLock)
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
+                    var tmp = FilePath + ".tmp";
+                    File.WriteAllText(tmp, JsonSerializer.Serialize(d));
+                    File.Move(tmp, FilePath, true);
+                }
+            }
+            catch (Exception ex) { Log.Write("temperaturas: não gravou (" + ex.Message + ")"); }
         }
     }
 }

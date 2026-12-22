@@ -883,11 +883,12 @@ namespace Vitals
             SpaceList.Children.Add(status);
             var rows = new StackPanel();
             SpaceList.Children.Add(rows);
-            SpaceList.Children.Add(new TextBlock { Text = "Clique numa linha para abrir a pasta. A medição pode levar alguns segundos em discos cheios.", TextWrapping = TextWrapping.Wrap, Foreground = Gray(0x8C), FontSize = 11, Margin = new Thickness(6, 6, 6, 0) });
+            SpaceList.Children.Add(new TextBlock { Text = "Clique num grupo para ver o que tem dentro. A medição pode levar alguns segundos em discos cheios.", TextWrapping = TextWrapping.Wrap, Foreground = Gray(0x8C), FontSize = 11, Margin = new Thickness(6, 6, 6, 0) });
             SpaceScroll.ScrollToTop();
 
             System.Collections.Generic.List<SpaceCategory> cats = null;
             string key = string.Join("", drives);
+            _spaceKey = key;
             // Já mediu há pouco? Mostra na hora e só confere de novo por trás.
             bool cached = _spaceCache.TryGetValue(key, out var prev) && (DateTime.Now - prev.At).TotalMinutes < 30;
             if (cached)
@@ -925,7 +926,7 @@ namespace Vitals
             long known = done.Sum(c => c.Bytes);
             var shown = done.Where(c => !c.Name.StartsWith("Pasta ") || c.Bytes >= 512L * 1024 * 1024).OrderByDescending(c => c.Bytes).ToList();
             long hiddenSmall = done.Except(shown).Sum(c => c.Bytes);
-            foreach (var c in shown) rows.Children.Add(SpaceRow(c.Name, c.Hint, c.Bytes, used, c.OpenPath));
+            foreach (var c in shown) rows.Children.Add(c.Items.Count > 0 ? SpaceCategoryRow(c, used) : SpaceRow(c.Name, c.Hint, c.Bytes, used, c.OpenPath));
             if (final)
             {
                 long other = Math.Max(0, used - known) + hiddenSmall;

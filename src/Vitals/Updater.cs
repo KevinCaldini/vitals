@@ -138,6 +138,8 @@ namespace Vitals
         {
             var info = Ready;
             if (info?.LocalFile == null || !File.Exists(info.LocalFile)) return false;
+            TempHistory.SaveAll(); // o instalador fecha o Vitals: guarda o gráfico de temperatura antes
+            try { EnergyMeter.Instance.Save(); } catch { }
             try
             {
                 var psi = new ProcessStartInfo(info.LocalFile, "/S /UPDATE") { UseShellExecute = true };

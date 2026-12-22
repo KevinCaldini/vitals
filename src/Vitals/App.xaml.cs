@@ -66,7 +66,8 @@ namespace Vitals
             }
 
             CreateMessageWindow();
-            SessionEnding += (s, ev) => { try { EnergyMeter.Instance.Save(); } catch { } };
+            SessionEnding += (s, ev) => { try { EnergyMeter.Instance.Save(); } catch { } TempHistory.SaveAll(); };
+            System.Threading.Tasks.Task.Run(TempHistory.EnsureLoaded); // o gráfico de temperatura volta de onde parou
 
             _vm = new FlyoutVM();
             Theme.Apply();
@@ -501,6 +502,7 @@ namespace Vitals
         public void ExitApp()
         {
             try { EnergyMeter.Instance.Save(); } catch { }
+            TempHistory.SaveAll();
             _exiting = true;
             try { _tray.Visible = false; _tray.Dispose(); } catch { }
             try { _hw?.Dispose(); } catch { }
@@ -511,6 +513,7 @@ namespace Vitals
         protected override void OnExit(ExitEventArgs e)
         {
             try { EnergyMeter.Instance.Save(); } catch { }
+            TempHistory.SaveAll();
             try { if (_tray != null) { _tray.Visible = false; _tray.Dispose(); } } catch { }
             base.OnExit(e);
         }

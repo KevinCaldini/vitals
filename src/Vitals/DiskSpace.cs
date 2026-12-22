@@ -17,7 +17,18 @@ namespace Vitals
         public List<string> Files = new List<string>();   // arquivos soltos (pagefile.sys...)
         public long Bytes;
         public bool Done;
+        public List<SpaceItem> Items = new List<SpaceItem>();   // o que tem dentro (do maior para o menor)
+        public bool CanUninstall => Name == "Jogos" || Name == "Aplicativos";
         public string OpenPath => Paths.FirstOrDefault(Directory.Exists);
+    }
+
+    /// <summary>Um item dentro de uma categoria: a pasta de um jogo, de um programa, um arquivo grande...</summary>
+    public sealed class SpaceItem
+    {
+        public string Name, Path, Source;   // Source: Steam, Epic, Xbox... (só jogos)
+        public long Bytes;
+        public bool IsDir;
+        public string SteamAppId;
     }
 
     /// <summary>"O que está ocupando espaço": mede as pastas mais comuns e separa por tipo.</summary>
@@ -121,12 +132,27 @@ namespace Vitals
                 if (ct.IsCancellationRequested) return;
                 progress?.Invoke("Medindo " + c.Name.ToLowerInvariant().Replace("pasta ", "a pasta ") + "...");
                 long sum = 0;
+                var items = new List<SpaceItem>();
+                // mede item por item (cada pasta e arquivo de primeiro nível): a soma é o total da categoria,
+                // e a lista já fica pronta para abrir a categoria sem medir nada de novo
                 foreach (var p in c.Paths)
                 {
-                    if (!raw.TryGetValue(p, out var size)) raw[p] = size = FolderSize(p, ct);
+                    long size = 0;
+                    foreach (var it in MeasureChildren(p, ct))
+                    {
+                        size += it.Bytes;
+                        it.Source = c.Name == "Jogos" ? GameSource(it.Path) : null;
+                        items.Add(it);
+                    }
+                    if (!raw.ContainsKey(p)) raw[p] = size;
                     sum += size;
                 }
-                foreach (var f in c.Files) sum += RootFileSize(f);
+                foreach (var f in c.Files)
+                {
+                    long fs = RootFileSize(f);
+                    sum += fs;
+                    if (fs > 0) items.Add(new SpaceItem { Name = Path.GetFileName(f), Path = f, Bytes = fs });
+                }
                 // tira o que está dentro de outra categoria (ex.: jogos dentro de Arquivos de Programas)
                 foreach (var p in c.Paths)
                     foreach (var other in cats.Where(o => o != c))
@@ -135,9 +161,77 @@ namespace Vitals
                             {
                                 if (!raw.TryGetValue(q, out var qs)) raw[q] = qs = FolderSize(q, ct);
                                 sum -= qs;
+                                // e na lista: o item que é (ou contém) a pasta da outra categoria
+                                foreach (var it in items.ToList())
+                                {
+                                    if (it.Path.Equals(q, StringComparison.OrdinalIgnoreCase)) items.Remove(it);
+                                    else if (Under(q, it.Path)) it.Bytes = Math.Max(0, it.Bytes - qs);
+                                }
                             }
+                if (c.Name == "Jogos") FillSteamIds(items);
+                c.Items = items.Where(i => i.Bytes > 0).OrderByDescending(i => i.Bytes).ToList();
                 c.Bytes = Math.Max(0, sum);
                 c.Done = true;
+            }
+        }
+
+        /// <summary>Tamanho de cada pasta e arquivo dentro de "path" (sem entrar em atalhos de pasta).</summary>
+        static List<SpaceItem> MeasureChildren(string path, CancellationToken ct)
+        {
+            var list = new List<SpaceItem>();
+            try
+            {
+                var opts = new EnumerationOptions { RecurseSubdirectories = false, IgnoreInaccessible = true, AttributesToSkip = 0, ReturnSpecialDirectories = false };
+                var e = new FileSystemEnumerable<(string Path, string Name, bool Dir, long Len, bool Reparse, bool Cloud)>(path,
+                    (ref FileSystemEntry en) => (en.ToFullPath(), en.FileName.ToString(), en.IsDirectory, en.Length,
+                                                  (en.Attributes & FileAttributes.ReparsePoint) != 0, ((int)en.Attributes & 0x401000) != 0), opts);
+                foreach (var en in e)
+                {
+                    if (ct.IsCancellationRequested) break;
+                    if (en.Dir)
+                    {
+                        if (en.Reparse) continue;   // atalho de pasta: não conta duas vezes nem entra em laço
+                        list.Add(new SpaceItem { Name = en.Name, Path = en.Path, IsDir = true, Bytes = FolderSize(en.Path, ct) });
+                    }
+                    else if (!en.Cloud)
+                        list.Add(new SpaceItem { Name = en.Name, Path = en.Path, Bytes = en.Len });
+                }
+            }
+            catch { }
+            return list;
+        }
+
+        static string GameSource(string p)
+        {
+            var l = p.ToLowerInvariant();
+            if (l.Contains(@"\steamapps\")) return "Steam";
+            if (l.Contains(@"\epic games\")) return "Epic";
+            if (l.Contains(@"\xboxgames\")) return "Xbox";
+            if (l.Contains(@"\riot games\")) return "Riot";
+            if (l.Contains(@"\ea games\") || l.Contains(@"\electronic arts\")) return "EA";
+            if (l.Contains(@"\ubisoft\")) return "Ubisoft";
+            if (l.Contains(@"\gog")) return "GOG";
+            return null;
+        }
+
+        // jogos da Steam: o número do jogo vem do appmanifest_<número>.acf (campo "installdir")
+        static void FillSteamIds(List<SpaceItem> items)
+        {
+            foreach (var grp in items.Where(i => i.Source == "Steam" && i.IsDir).GroupBy(i => Path.GetDirectoryName(Path.GetDirectoryName(i.Path))))
+            {
+                try
+                {
+                    var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var acf in Directory.EnumerateFiles(grp.Key, "appmanifest_*.acf"))
+                    {
+                        var txt = File.ReadAllText(acf);
+                        var id = Regex.Match(txt, "\"appid\"\\s+\"(\\d+)\"").Groups[1].Value;
+                        var dir = Regex.Match(txt, "\"installdir\"\\s+\"([^\"]+)\"").Groups[1].Value;
+                        if (id.Length > 0 && dir.Length > 0) map[dir] = id;
+                    }
+                    foreach (var it in grp) if (map.TryGetValue(it.Name, out var appid)) it.SteamAppId = appid;
+                }
+                catch { }
             }
         }
 
