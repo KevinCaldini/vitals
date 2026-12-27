@@ -503,6 +503,7 @@ namespace Vitals
         {
             try { EnergyMeter.Instance.Save(); } catch { }
             TempHistory.SaveAll();
+            try { NetAppMonitor.Stop(); } catch { }
             _exiting = true;
             try { _tray.Visible = false; _tray.Dispose(); } catch { }
             try { _hw?.Dispose(); } catch { }
@@ -514,6 +515,7 @@ namespace Vitals
         {
             try { EnergyMeter.Instance.Save(); } catch { }
             TempHistory.SaveAll();
+            try { NetAppMonitor.Stop(); } catch { }
             try { if (_tray != null) { _tray.Visible = false; _tray.Dispose(); } } catch { }
             base.OnExit(e);
         }

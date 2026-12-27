@@ -30,6 +30,8 @@ namespace Vitals
         public double? EnergyAlert { get; set; }          // avisa quando o mês passar desse valor (R$)
         public string EnergyAlertedMonth { get; set; }    // mês em que já avisou
 
+        public List<NetBlocker.Blocked> BlockedApps { get; set; }   // programas com a internet cortada (regras "Vitals_Block_..." do Firewall)
+
         public bool CpuAlertsOn => CpuAlerts ?? TempAlerts;
         public bool GpuAlertsOn => GpuAlerts ?? TempAlerts;
 

@@ -44,6 +44,7 @@ namespace Vitals
         public void RefreshDetail()
         {
             if (VM.Page != "detail" || _detailKey == null) return;
+            if (_detailKey == "net" && _netTimer != null && !_netTimer.IsEnabled && _netRows != null) _netTimer.Start(); // painel aberto de novo na tela Internet
             // RAM: lê a lista de programas fora da linha da tela; quando chega, a tela é redesenhada
             if (_detailKey == "ram") { if ((DateTime.Now - _ramAt).TotalSeconds >= 1.8) StartRamSample(); return; }
             double every = _detailKey == "energy" ? 5 : _detailKey == "net" ? 3 : 2;
@@ -74,6 +75,7 @@ namespace Vitals
         {
             DetailAdjust.Children.Clear();
             if (_detailKey == "ram") return; // a RAM não tem ajustes
+            if (_detailKey == "net") NetAppsSection();   // "Consumo por aplicativo", entre as quedas e os ajustes
             DetailAdjust.Children.Add(SectionAt("Ajustes", 12));
             if (_detailKey == "energy") EnergyAdjust();
             else if (_detailKey == "cpu" || _detailKey == "gpu") PartAdjust(_detailKey == "cpu");
