@@ -359,7 +359,12 @@ namespace Vitals
             snap.RamPct = ramPct; snap.RamTotalGb = total / (1024.0 * 1024 * 1024);
             snap.RamUsedGb = used / (1024.0 * 1024 * 1024);
             snap.CpuClockMhz = cpuClock; snap.GpuClockMhz = gpuClock;
-            { var m = System.Text.RegularExpressions.Regex.Match(_ram?.Speed ?? "", @"\d+ MT/s"); snap.RamSpeedMts = m.Success ? m.Value : null; }
+            {
+                // clock da memória ao vivo: só se algum sensor da RAM informar (o LibreHardwareMonitor dá uso e temperatura dos pentes, não clock)
+                var mem = hws.FirstOrDefault(h => h.HardwareType == HardwareType.Memory);
+                var clk = mem == null ? null : AllSensors(mem).FirstOrDefault(x => x.SensorType == SensorType.Clock && x.Value > 0);
+                snap.RamLiveClockMhz = clk?.Value;
+            }
             snap.CpuPowerW = cpuPower; snap.GpuPowerW = gpuPower;
 
             // ---------- Conta de luz ----------

@@ -12,7 +12,6 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Interop;
 using System.Windows.Media;
-using System.Windows.Media.Effects;
 using System.Windows.Threading;
 
 namespace Vitals
@@ -26,7 +25,10 @@ namespace Vitals
         public bool Cpu { get; set; }
         public bool Gpu { get; set; }
         public bool Ram { get; set; }
-        public int Corner { get; set; }                 // 0 sup. esquerdo, 1 sup. direito, 2 inf. esquerdo, 3 inf. direito
+        public int Corner { get; set; }                 // versão antiga (só 4 cantos): 0 sup. esq., 1 sup. dir., 2 inf. esq., 3 inf. dir.
+        public int? Position { get; set; }              // grade 3×3: 0..8 (linha × 3 + coluna); 0 = superior esquerdo
+        public string BgColor { get; set; } = "#000000";
+        public double BgOpacity { get; set; } = 0.55;   // 0 a 1
         public double Scale { get; set; } = 1.0;        // tamanho do texto (0,7 a 2,0)
         public string FpsColor { get; set; } = "#6CCB5F";
         public string CpuColor { get; set; } = "#4CC2FF";
@@ -52,13 +54,20 @@ namespace Vitals
                     {
                         s.Scale = Math.Max(0.7, Math.Min(2.0, s.Scale <= 0 ? 1 : s.Scale));
                         s.Corner = Math.Max(0, Math.Min(3, s.Corner));
+                        // quem escolheu um canto na versão de 4 cantos continua no mesmo lugar
+                        if (s.Position == null) s.Position = s.Corner switch { 1 => 2, 2 => 6, 3 => 8, _ => 0 };
+                        s.Position = Math.Max(0, Math.Min(8, s.Position.Value));
+                        s.BgOpacity = Math.Max(0, Math.Min(1, s.BgOpacity));
+                        if (string.IsNullOrWhiteSpace(s.BgColor)) s.BgColor = "#000000";
                         return s;
                     }
                 }
             }
             catch (Exception ex) { Log.Write("overlay: ajustes com defeito, usando o padrão (" + ex.Message + ")"); }
-            return new OverlaySettings();
+            return new OverlaySettings { Position = 0 };
         }
+
+        public int Pos => Position ?? 0;
 
         public void Save()
         {
@@ -354,16 +363,17 @@ namespace Vitals
 
     sealed class OverlayWindow : Window
     {
-        readonly StackPanel _root = new StackPanel();
-        TextBlock _fps, _fpsUnit, _min, _avg, _max, _cpu, _gpu, _ram;
-        StackPanel _fpsRow;
+        readonly Border _card = new Border();
+        TextBlock _fps, _min, _avg, _max;
+        readonly Dictionary<string, TextBlock[]> _vals = new Dictionary<string, TextBlock[]>();
+        TextBlock _ramClockLabel;
         IntPtr _hwnd;
         static readonly System.Globalization.CultureInfo Br = new System.Globalization.CultureInfo("pt-BR");
 
         public OverlayWindow()
         {
             WindowStyle = WindowStyle.None;
-            AllowsTransparency = true;           // janela em camada, sem fundo nenhum
+            AllowsTransparency = true;           // janela em camada: fora do card não há nada
             Background = Brushes.Transparent;
             ShowInTaskbar = false;
             ShowActivated = false;
@@ -372,12 +382,14 @@ namespace Vitals
             ResizeMode = ResizeMode.NoResize;
             SizeToContent = SizeToContent.WidthAndHeight;
             IsHitTestVisible = false;
+            UseLayoutRounding = true;
+            SnapsToDevicePixels = true;
             FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI");
             Title = "Vitals overlay";
-            // sombra escura bem leve só para os números aparecerem em cenas claras
-            _root.Effect = new DropShadowEffect { BlurRadius = 4, ShadowDepth = 0, Opacity = 0.95, Color = Colors.Black, RenderingBias = RenderingBias.Performance };
-            _root.Margin = new Thickness(4);
-            Content = _root;
+            TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);   // texto nítido, sem sombra borrada
+            _card.CornerRadius = new CornerRadius(12);
+            _card.Padding = new Thickness(16);
+            Content = _card;
             SourceInitialized += (s, e) =>
             {
                 _hwnd = new WindowInteropHelper(this).Handle;
@@ -388,107 +400,168 @@ namespace Vitals
             SizeChanged += (s, e) => Place();
         }
 
-        static Brush Hex(string hex, byte alpha = 0xFF)
+        static Color ParseColor(string hex, Color fallback)
         {
-            try
-            {
-                var c = (Color)ColorConverter.ConvertFromString(hex);
-                c.A = alpha;
-                var b = new SolidColorBrush(c); b.Freeze(); return b;
-            }
-            catch { return Brushes.White; }
+            try { return (Color)ColorConverter.ConvertFromString(hex); } catch { return fallback; }
         }
 
-        TextBlock Line(double size, string color)
+        static Brush Solid(Color c, byte alpha = 0xFF) { c.A = alpha; var b = new SolidColorBrush(c); b.Freeze(); return b; }
+
+        static TextBlock T(double size, Brush fg, HorizontalAlignment h = HorizontalAlignment.Left, FontWeight? weight = null)
         {
-            var t = new TextBlock { FontSize = size, Foreground = Hex(color), Margin = new Thickness(0, 1, 0, 0) };
-            t.SetValue(Typography.NumeralAlignmentProperty, FontNumeralAlignment.Tabular);
-            TextOptions.SetTextRenderingMode(t, TextRenderingMode.Grayscale);
+            var t = new TextBlock { FontSize = size, Foreground = fg, HorizontalAlignment = h, VerticalAlignment = VerticalAlignment.Center, FontWeight = weight ?? FontWeights.Normal };
+            t.SetValue(Typography.NumeralAlignmentProperty, FontNumeralAlignment.Tabular);   // números de largura fixa: não tremem
             return t;
+        }
+
+        static void Put(Grid g, UIElement el, int row, int col)
+        {
+            Grid.SetRow(el, row); Grid.SetColumn(el, col);
+            g.Children.Add(el);
         }
 
         public void Rebuild()
         {
             var s = OverlaySettings.Current;
             double k = s.Scale;
-            _root.Children.Clear();
-            bool right = s.Corner == 1 || s.Corner == 3;
-            var align = right ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+            // fundo arredondado translúcido, na cor e transparência escolhidas
+            _card.Background = Solid(ParseColor(s.BgColor, Colors.Black), (byte)Math.Round(s.BgOpacity * 255));
+            _card.Padding = new Thickness(16);
+            var root = new StackPanel();
 
-            // FPS grande + Mín/Méd/Máx em 3 linhas pequenas ao lado
-            _fpsRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = align };
-            var big = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            _fps = Line(30 * k, s.FpsColor); _fps.FontWeight = FontWeights.SemiBold; _fps.Margin = new Thickness(0);
-            _fpsUnit = Line(11 * k, s.FpsColor); _fpsUnit.Text = "FPS"; _fpsUnit.VerticalAlignment = VerticalAlignment.Bottom; _fpsUnit.Margin = new Thickness(4 * k, 0, 0, 6 * k); _fpsUnit.Opacity = 0.85;
-            big.Children.Add(_fps); big.Children.Add(_fpsUnit);
-            var stats = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10 * k, 0, 0, 0) };
-            _min = Line(10.5 * k, s.FpsColor); _avg = Line(10.5 * k, s.FpsColor); _max = Line(10.5 * k, s.FpsColor);
-            foreach (var t in new[] { _min, _avg, _max }) { t.Margin = new Thickness(0, 0, 0, 0); t.LineHeight = 13 * k; t.LineStackingStrategy = LineStackingStrategy.BlockLineHeight; stats.Children.Add(t); }
-            _fpsRow.Children.Add(big); _fpsRow.Children.Add(stats);
-            _root.Children.Add(_fpsRow);
-
-            _cpu = s.Cpu ? Line(12.5 * k, s.CpuColor) : null;
-            _gpu = s.Gpu ? Line(12.5 * k, s.GpuColor) : null;
-            _ram = s.Ram ? Line(12.5 * k, s.RamColor) : null;
-            foreach (var t in new[] { _cpu, _gpu, _ram }) if (t != null) { t.HorizontalAlignment = align; t.Margin = new Thickness(0, 3 * k, 0, 0); _root.Children.Add(t); }
-            Dispatcher.BeginInvoke(new Action(Place), DispatcherPriority.Loaded);   // trocou o canto ou o tamanho: reposiciona
-        }
-
-        static void Fill(TextBlock t, string group, params (string Label, string Value)[] items)
-        {
-            if (t == null) return;
-            t.Inlines.Clear();
-            t.Inlines.Add(new Run(group) { FontWeight = FontWeights.SemiBold });
-            foreach (var (label, value) in items)
+            // ----- FPS: número grande à esquerda; "FPS" e Mín · Méd · Máx juntos à direita -----
+            var fpsColor = ParseColor(s.FpsColor, Colors.White);
+            var fpsBrush = Solid(fpsColor);
+            var dimFps = Solid(fpsColor, 0xB8);
+            var top = new Grid();
+            top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            _fps = T(30 * k, fpsBrush, HorizontalAlignment.Right, FontWeights.SemiBold);
+            _fps.MinWidth = 50 * k;   // cabe "144" sem empurrar o resto quando muda para "—"
+            _fps.TextAlignment = TextAlignment.Right;
+            Put(top, _fps, 0, 0);
+            var side = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10 * k, 0, 0, 0) };
+            side.Children.Add(T(11 * k, dimFps, weight: FontWeights.SemiBold));
+            ((TextBlock)side.Children[0]).Text = "FPS";
+            var mmm = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2 * k, 0, 0) };
+            TextBlock Pair(string label)
             {
-                t.Inlines.Add(new Run("   " + label + " ") { FontSize = t.FontSize * 0.82, Foreground = new SolidColorBrush(Color.FromArgb(0xD0, 0xFF, 0xFF, 0xFF)) });
-                t.Inlines.Add(new Run(value));
+                mmm.Children.Add(new TextBlock { Text = label + " ", FontSize = 10.5 * k, Foreground = dimFps, VerticalAlignment = VerticalAlignment.Center });
+                var v = T(11.5 * k, fpsBrush);
+                v.MinWidth = 22 * k;
+                v.Margin = new Thickness(0, 0, 10 * k, 0);
+                mmm.Children.Add(v);
+                return v;
             }
+            _min = Pair("Mín"); _avg = Pair("Méd"); _max = Pair("Máx");
+            _max.Margin = new Thickness(0);
+            side.Children.Add(mmm);
+            Put(top, side, 0, 1);
+            root.Children.Add(top);
+
+            // ----- peças: uma grade só, então CPU/GPU/RAM e cada coluna começam na mesma linha vertical -----
+            var rows = new List<(string Key, string Tag, string Color, string[] Labels)>();
+            if (s.Cpu) rows.Add(("cpu", "CPU", s.CpuColor, new[] { "Temp", "Clock", "Uso" }));
+            if (s.Gpu) rows.Add(("gpu", "GPU", s.GpuColor, new[] { "Temp", "Clock", "Uso" }));
+            if (s.Ram) rows.Add(("ram", "RAM", s.RamColor, new[] { "Uso", "Em uso", "Clock" }));
+            _vals.Clear();
+            _ramClockLabel = null;
+            if (rows.Count > 0)
+            {
+                var g = new Grid { Margin = new Thickness(0, 10 * k, 0, 0) };
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(38 * k) });   // CPU / GPU / RAM
+                for (int c = 0; c < 3; c++)
+                {
+                    g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });      // rótulo
+                    g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });      // valor
+                }
+                for (int r = 0; r < rows.Count; r++)
+                {
+                    g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                    var (key, tag, color, labels) = rows[r];
+                    var col = ParseColor(color, Colors.White);
+                    var brush = Solid(col);
+                    var dim = Solid(col, 0xB8);
+                    var tg = T(12 * k, brush, weight: FontWeights.SemiBold);
+                    tg.Text = tag;
+                    tg.Margin = new Thickness(0, r == 0 ? 0 : 5 * k, 0, 0);
+                    Put(g, tg, r, 0);
+                    var vals = new TextBlock[3];
+                    for (int c = 0; c < 3; c++)
+                    {
+                        var lb = T(10.5 * k, dim);
+                        lb.Text = labels[c];
+                        lb.Margin = new Thickness(c == 0 ? 0 : 14 * k, r == 0 ? 0 : 5 * k, 5 * k, 0);
+                        Put(g, lb, r, 1 + c * 2);
+                        if (key == "ram" && c == 2) _ramClockLabel = lb;
+                        var v = T(12 * k, brush, HorizontalAlignment.Right);
+                        v.TextAlignment = TextAlignment.Right;
+                        v.Margin = new Thickness(0, r == 0 ? 0 : 5 * k, 0, 0);
+                        Put(g, v, r, 2 + c * 2);
+                        vals[c] = v;
+                    }
+                    _vals[key] = vals;
+                }
+                root.Children.Add(g);
+            }
+            _card.Child = root;
+            Dispatcher.BeginInvoke(new Action(Place), DispatcherPriority.Loaded);   // trocou a posição ou o tamanho: reposiciona
         }
 
         static string N(double? v, string fmt, string unit) => v.HasValue ? v.Value.ToString(fmt, Br) + unit : "—";
 
+        static void Set(TextBlock t, string v) { if (t != null && t.Text != v) t.Text = v; }
+
         public void Update(Snapshot snap, double? fps, double? min, double? avg, double? max, string err)
         {
-            _fps.Text = fps.HasValue ? Math.Round(fps.Value).ToString("0", Br) : "—";
-            _min.Text = "Mín " + (min.HasValue ? Math.Round(min.Value).ToString("0", Br) : "—");
-            _avg.Text = "Méd " + (avg.HasValue ? Math.Round(avg.Value).ToString("0", Br) : "—");
-            _max.Text = "Máx " + (max.HasValue ? Math.Round(max.Value).ToString("0", Br) : "—");
-            if (err == "admin") _fpsUnit.Text = "FPS (abra o Vitals como administrador)";
-            else if (err != null) _fpsUnit.Text = "FPS (indisponível)";
-            else _fpsUnit.Text = "FPS";
-
+            Set(_fps, fps.HasValue ? Math.Round(fps.Value).ToString("0", Br) : "—");
+            Set(_min, min.HasValue ? Math.Round(min.Value).ToString("0", Br) : "—");
+            Set(_avg, avg.HasValue ? Math.Round(avg.Value).ToString("0", Br) : "—");
+            Set(_max, max.HasValue ? Math.Round(max.Value).ToString("0", Br) : "—");
             if (snap == null) return;
-            Fill(_cpu, "CPU", ("Temp", N(snap.CpuTemp, "0", " °C")), ("Clock", snap.CpuClockMhz.HasValue ? (snap.CpuClockMhz.Value / 1000).ToString("0.0", Br) + " GHz" : "—"), ("Uso", N(snap.CpuLoad, "0", "%")));
-            Fill(_gpu, "GPU", ("Temp", N(snap.GpuTemp, "0", " °C")), ("Clock", N(snap.GpuClockMhz, "#,0", " MHz")), ("Uso", N(snap.GpuLoad, "0", "%")));
-            if (_ram != null)
+            if (_vals.TryGetValue("cpu", out var c))
             {
-                string used = snap.RamUsedGb.HasValue ? snap.RamUsedGb.Value.ToString("0.0", Br) + " de " + snap.RamTotalGb.ToString("0.0", Br) + " GB" : "—";
-                var items = new List<(string, string)> { ("Uso", N(snap.RamPct, "0", "%")), ("", used) };
-                if (!string.IsNullOrEmpty(snap.RamSpeedMts)) items.Add(("Freq", snap.RamSpeedMts));
-                Fill(_ram, "RAM", items.ToArray());
+                Set(c[0], N(snap.CpuTemp, "0", " °C"));
+                Set(c[1], snap.CpuClockMhz.HasValue ? (snap.CpuClockMhz.Value / 1000).ToString("0.0", Br) + " GHz" : "—");
+                Set(c[2], N(snap.CpuLoad, "0", "%"));
+            }
+            if (_vals.TryGetValue("gpu", out var g))
+            {
+                Set(g[0], N(snap.GpuTemp, "0", " °C"));
+                Set(g[1], N(snap.GpuClockMhz, "#,0", " MHz"));
+                Set(g[2], N(snap.GpuLoad, "0", "%"));
+            }
+            if (_vals.TryGetValue("ram", out var r))
+            {
+                Set(r[0], N(snap.RamPct, "0", "%"));
+                Set(r[1], snap.RamUsedGb.HasValue ? snap.RamUsedGb.Value.ToString("0.0", Br) + " de " + snap.RamTotalGb.ToString("0.0", Br) + " GB" : "—");
+                // só o clock ao vivo, se algum sensor der; a velocidade nominal do pente não aparece
+                Set(r[2], N(snap.RamLiveClockMhz, "#,0", " MHz"));
+                var vis = snap.RamLiveClockMhz.HasValue ? Visibility.Visible : Visibility.Collapsed;   // sem sensor: a coluna nem aparece
+                r[2].Visibility = vis;
+                if (_ramClockLabel != null) _ramClockLabel.Visibility = vis;
             }
         }
 
-        /// <summary>Canto escolhido da tela principal, com margem. Em pixels de verdade (não depende da escala do Windows).</summary>
+        /// <summary>Uma das 9 posições da tela principal, com margem nas bordas. Em pixels de verdade.</summary>
         void Place()
         {
             if (_hwnd == IntPtr.Zero) return;
             var scr = System.Windows.Forms.Screen.PrimaryScreen.Bounds;
-            GetWindowRect(_hwnd, out var r);
-            int w = r.Right - r.Left, h = r.Bottom - r.Top;
+            GetWindowRect(_hwnd, out var rc);
+            int w = rc.Right - rc.Left, h = rc.Bottom - rc.Top;
             double dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
             int pad = (int)Math.Round(16 * dpi);
-            int c = OverlaySettings.Current.Corner;
-            int x = c == 1 || c == 3 ? scr.Right - w - pad : scr.Left + pad;
-            int y = c >= 2 ? scr.Bottom - h - pad : scr.Top + pad;
+            int p = OverlaySettings.Current.Pos, row = p / 3, col = p % 3;
+            int x = col == 0 ? scr.Left + pad : col == 1 ? scr.Left + (scr.Width - w) / 2 : scr.Right - w - pad;
+            int y = row == 0 ? scr.Top + pad : row == 1 ? scr.Top + (scr.Height - h) / 2 : scr.Bottom - h - pad;
             SetWindowPos(_hwnd, new IntPtr(-1), x, y, 0, 0, 0x0001 | 0x0010);   // NOSIZE | NOACTIVATE
         }
 
         /// <summary>Jogos também pedem para ficar por cima: reafirma a cada segundo, sem roubar o foco.</summary>
         public void KeepOnTop()
         {
-            if (_hwnd != IntPtr.Zero) SetWindowPos(_hwnd, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0200);   // NOSIZE|NOMOVE|NOACTIVATE|NOOWNERZORDER
+            if (_hwnd != IntPtr.Zero) SetWindowPos(_hwnd, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0200);
         }
 
         [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
