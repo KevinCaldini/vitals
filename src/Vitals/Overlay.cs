@@ -88,7 +88,7 @@ namespace Vitals
     public sealed class EtwRealtime
     {
         readonly string _name;
-        readonly (Guid Provider, byte Level, ulong Keywords)[] _providers;
+        readonly (Guid Provider, byte Level, ulong Keywords, ushort[] Ids)[] _providers;
         readonly Action<IntPtr> _onEvent;
         ulong _session, _trace;
         Thread _thread;
@@ -96,7 +96,7 @@ namespace Vitals
         IntPtr _props, _logfile, _namePtr;
         public bool Running { get; private set; }
 
-        public EtwRealtime(string name, Action<IntPtr> onEvent, params (Guid, byte, ulong)[] providers)
+        public EtwRealtime(string name, Action<IntPtr> onEvent, params (Guid, byte, ulong, ushort[])[] providers)
         {
             _name = name; _onEvent = onEvent; _providers = providers;
         }
@@ -111,11 +111,20 @@ namespace Vitals
                 int r = StartTraceW(out _session, _name, _props);
                 if (r == 183) { StopNamed(_name); r = StartTraceW(out _session, _name, _props); }
                 if (r != 0) throw new Exception("StartTrace " + r);
-                foreach (var (prov, level, kw) in _providers)
+                foreach (var (prov, level, kw, ids) in _providers)
                 {
                     var g = prov;
-                    int e = EnableTraceEx2(_session, ref g, 1, level, kw, 0, 0, IntPtr.Zero);
-                    if (e != 0) Log.Write($"{_name}: provedor {prov} não ligou ({e})");
+                    int e = -1;
+                    if (ids != null && ids.Length > 0)
+                    {
+                        // só os eventos que interessam (o provedor tem muitos outros): bem menos trabalho para a CPU
+                        var par = FilterParams(ids, out var f1, out var f2);
+                        try { e = EnableTraceEx2(_session, ref g, 1, level, kw, 0, 0, par); }
+                        finally { Marshal.FreeHGlobal(par); Marshal.FreeHGlobal(f1); Marshal.FreeHGlobal(f2); }
+                        if (e != 0) Log.Write($"{_name}: filtro de eventos recusado ({e}), ligando sem filtro");
+                    }
+                    if (e != 0) e = EnableTraceEx2(_session, ref g, 1, level, kw, 0, 0, IntPtr.Zero);
+                    Log.Write(e == 0 ? $"{_name}: provedor {prov} ligado" : $"{_name}: provedor {prov} não ligou ({e})");
                 }
                 _cb = rec => { try { _onEvent(rec); } catch { } };
                 _namePtr = Marshal.StringToHGlobalUni(_name);
@@ -151,6 +160,27 @@ namespace Vitals
             if (_props != IntPtr.Zero) { Marshal.FreeHGlobal(_props); _props = IntPtr.Zero; }
             if (_logfile != IntPtr.Zero) { Marshal.FreeHGlobal(_logfile); _logfile = IntPtr.Zero; }
             if (_namePtr != IntPtr.Zero) { Marshal.FreeHGlobal(_namePtr); _namePtr = IntPtr.Zero; }
+        }
+
+        // ENABLE_TRACE_PARAMETERS (versão 2) com um filtro EVENT_FILTER_TYPE_EVENT_ID
+        static IntPtr FilterParams(ushort[] ids, out IntPtr desc, out IntPtr filter)
+        {
+            int fsize = 4 + 2 * ids.Length;
+            filter = Marshal.AllocHGlobal(fsize);
+            Marshal.WriteByte(filter, 0, 1);                       // FilterIn = só estes
+            Marshal.WriteByte(filter, 1, 0);
+            Marshal.WriteInt16(filter, 2, (short)ids.Length);
+            for (int i = 0; i < ids.Length; i++) Marshal.WriteInt16(filter, 4 + 2 * i, (short)ids[i]);
+            desc = Marshal.AllocHGlobal(16);
+            Marshal.WriteInt64(desc, 0, filter.ToInt64());
+            Marshal.WriteInt32(desc, 8, fsize);
+            Marshal.WriteInt32(desc, 12, unchecked((int)0x80000200));   // EVENT_FILTER_TYPE_EVENT_ID
+            var p = Marshal.AllocHGlobal(48);
+            for (int i = 0; i < 48; i += 8) Marshal.WriteInt64(p, i, 0);
+            Marshal.WriteInt32(p, 0, 2);                             // Version 2
+            Marshal.WriteIntPtr(p, 32, desc);
+            Marshal.WriteInt32(p, 40, 1);
+            return p;
         }
 
         static void StopNamed(string name)
@@ -192,7 +222,16 @@ namespace Vitals
     {
         static readonly Guid Dxgi = new Guid("CA11C036-0102-4A2D-A6AD-F03CFED5D3C9");
         static readonly Guid D3d9 = new Guid("783ACA0A-790E-4D7F-8451-AA850511C6B9");
+        // DxgKrnl: o kernel gráfico do Windows. Por ele passam os quadros de qualquer API (OpenGL e Vulkan também),
+        // como o PresentMon faz para jogos como o Minecraft Java, que não usa DirectX.
+        static readonly Guid DxgKrnl = new Guid("802EC45A-1E99-4B83-9920-87C98277BA9D");
+        static readonly ushort[] KernelIds = { 166, 168, 171, 184, 215, 252 };   // Blit, Flip, PresentHistory, Present, PresentHistoryDetailed, FlipMPO
+
+        // por processo: [0] DXGI/D3D9 e [1..6] cada tipo de evento do kernel (conta-se o maior, não a soma: são o mesmo quadro)
         static readonly ConcurrentDictionary<int, int[]> _frames = new ConcurrentDictionary<int, int[]>();
+        static readonly ConcurrentDictionary<int, int> _seen = new ConcurrentDictionary<int, int>();   // diagnóstico: eventos por tipo
+        static DateTime _startedAt;
+        static bool _diagDone;
         static EtwRealtime _etw;
         static readonly object _lock = new object();
         public static string Error { get; private set; }
@@ -204,14 +243,22 @@ namespace Vitals
             {
                 if (Running) return;
                 Error = null;
-                if (!App.IsElevatedProcess) { Error = "admin"; return; }
+                if (!App.IsElevatedProcess) { Error = "admin"; Log.Write("overlay: FPS precisa do Vitals como administrador"); return; }
                 try
                 {
-                    _etw = new EtwRealtime("Vitals-FPS", OnEvent, (Dxgi, (byte)4, 0UL), (D3d9, (byte)4, 0UL));
+                    // palavras-chave: todas no DXGI/D3D9 (com 0 o Windows só manda eventos sem palavra-chave, e o Present tem);
+                    // no DxgKrnl, Base + canal Performance, filtrando só os eventos de quadro
+                    _etw = new EtwRealtime("Vitals-FPS", OnEvent,
+                        (Dxgi, (byte)4, ulong.MaxValue, new ushort[] { 42, 55 }),
+                        (D3d9, (byte)4, ulong.MaxValue, new ushort[] { 1 }),
+                        (DxgKrnl, (byte)4, 0x1UL | 0x8000000000000000UL, KernelIds));
                     _etw.Start();
+                    _startedAt = DateTime.Now;
+                    _diagDone = false;
+                    _seen.Clear();
                     Log.Write("overlay: contagem de FPS ligada");
                 }
-                catch { Error = "falha"; _etw = null; }
+                catch (Exception ex) { Error = "falha"; _etw = null; Log.Write("overlay: FPS não ligou (" + ex.Message + ")"); }
             }
         }
 
@@ -231,12 +278,19 @@ namespace Vitals
         {
             uint prov = (uint)Marshal.ReadInt32(rec, 24);
             int id = (ushort)Marshal.ReadInt16(rec, 40);
-            // DXGI: 42 Present (início), 55 PresentMultiplaneOverlay (início). D3D9: 1 Present (início).
-            bool frame = prov == 0xCA11C036 ? (id == 42 || id == 55) : prov == 0x783ACA0A && id == 1;
-            if (!frame) return;
+            int slot;
+            if (prov == 0xCA11C036) { if (id != 42 && id != 55) return; slot = 0; }
+            else if (prov == 0x783ACA0A) { if (id != 1) return; slot = 0; }
+            else if (prov == 0x802EC45A)
+            {
+                slot = Array.IndexOf(KernelIds, (ushort)id) + 1;
+                if (slot <= 0) return;
+            }
+            else return;
             int pid = Marshal.ReadInt32(rec, 12);
-            var c = _frames.GetOrAdd(pid, _ => new int[1]);
-            Interlocked.Increment(ref c[0]);
+            var c = _frames.GetOrAdd(pid, _ => new int[1 + KernelIds.Length]);
+            Interlocked.Increment(ref c[slot]);
+            if (!_diagDone) _seen.AddOrUpdate((int)(prov == 0x802EC45A ? 10000 : prov == 0xCA11C036 ? 20000 : 30000) + id, 1, (k, v) => v + 1);
         }
 
         /// <summary>Quadros de cada processo desde a última chamada (e zera).</summary>
@@ -245,8 +299,19 @@ namespace Vitals
             var r = new Dictionary<int, int>();
             foreach (var kv in _frames)
             {
-                int n = Interlocked.Exchange(ref kv.Value[0], 0);
+                var a = kv.Value;
+                int runtime = Interlocked.Exchange(ref a[0], 0), kernel = 0;
+                for (int i = 1; i < a.Length; i++) kernel = Math.Max(kernel, Interlocked.Exchange(ref a[i], 0));
+                // DirectX conta pelo DXGI; OpenGL/Vulkan (sem DXGI) pelo kernel
+                int n = runtime > 0 ? runtime : kernel;
                 if (n > 0) r[kv.Key] = n; else _frames.TryRemove(kv.Key, out _);
+            }
+            // diagnóstico: 20 s depois de ligar, anota no log que eventos chegaram (ajuda a entender um "—")
+            if (!_diagDone && Running && (DateTime.Now - _startedAt).TotalSeconds > 20)
+            {
+                _diagDone = true;
+                var parts = _seen.OrderBy(x => x.Key).Select(x => (x.Key / 10000 == 1 ? "kernel " : x.Key / 10000 == 2 ? "dxgi " : "d3d9 ") + (x.Key % 10000) + "=" + x.Value);
+                Log.Write("overlay: eventos de quadro em 20 s: " + (_seen.IsEmpty ? "nenhum" : string.Join(", ", parts)));
             }
             return r;
         }
@@ -366,7 +431,7 @@ namespace Vitals
         readonly Border _card = new Border();
         TextBlock _fps, _min, _avg, _max;
         readonly Dictionary<string, TextBlock[]> _vals = new Dictionary<string, TextBlock[]>();
-        TextBlock _ramClockLabel;
+        TextBlock _ramClockLabel, _status;
         IntPtr _hwnd;
         static readonly System.Globalization.CultureInfo Br = new System.Globalization.CultureInfo("pt-BR");
 
@@ -458,12 +523,17 @@ namespace Vitals
             side.Children.Add(mmm);
             Put(top, side, 0, 1);
             root.Children.Add(top);
+            _status = T(10.5 * k, dimFps);
+            _status.Margin = new Thickness(0, 4 * k, 0, 0);
+            _status.Visibility = Visibility.Collapsed;
+            root.Children.Add(_status);
 
             // ----- peças: uma grade só, então CPU/GPU/RAM e cada coluna começam na mesma linha vertical -----
             var rows = new List<(string Key, string Tag, string Color, string[] Labels)>();
             if (s.Cpu) rows.Add(("cpu", "CPU", s.CpuColor, new[] { "Temp", "Clock", "Uso" }));
             if (s.Gpu) rows.Add(("gpu", "GPU", s.GpuColor, new[] { "Temp", "Clock", "Uso" }));
-            if (s.Ram) rows.Add(("ram", "RAM", s.RamColor, new[] { "Uso", "Em uso", "Clock" }));
+            // mesma ordem de colunas nas 3 linhas: o "Uso" fica sempre na última, um embaixo do outro
+            if (s.Ram) rows.Add(("ram", "RAM", s.RamColor, new[] { "Em uso", "Freq", "Uso" }));
             _vals.Clear();
             _ramClockLabel = null;
             if (rows.Count > 0)
@@ -493,7 +563,6 @@ namespace Vitals
                         lb.Text = labels[c];
                         lb.Margin = new Thickness(c == 0 ? 0 : 14 * k, r == 0 ? 0 : 5 * k, 5 * k, 0);
                         Put(g, lb, r, 1 + c * 2);
-                        if (key == "ram" && c == 2) _ramClockLabel = lb;
                         var v = T(12 * k, brush, HorizontalAlignment.Right);
                         v.TextAlignment = TextAlignment.Right;
                         v.Margin = new Thickness(0, r == 0 ? 0 : 5 * k, 0, 0);
@@ -518,6 +587,10 @@ namespace Vitals
             Set(_min, min.HasValue ? Math.Round(min.Value).ToString("0", Br) : "—");
             Set(_avg, avg.HasValue ? Math.Round(avg.Value).ToString("0", Br) : "—");
             Set(_max, max.HasValue ? Math.Round(max.Value).ToString("0", Br) : "—");
+            // FPS sem medir por falta de permissão ou erro: diz o motivo em vez de só "—"
+            string st = err == "admin" ? "Abra o Vitals como administrador para medir o FPS." : err != null ? "Não consegui medir o FPS neste PC." : null;
+            Set(_status, st ?? "");
+            _status.Visibility = st == null ? Visibility.Collapsed : Visibility.Visible;
             if (snap == null) return;
             if (_vals.TryGetValue("cpu", out var c))
             {
@@ -533,13 +606,11 @@ namespace Vitals
             }
             if (_vals.TryGetValue("ram", out var r))
             {
-                Set(r[0], N(snap.RamPct, "0", "%"));
-                Set(r[1], snap.RamUsedGb.HasValue ? snap.RamUsedGb.Value.ToString("0.0", Br) + " de " + snap.RamTotalGb.ToString("0.0", Br) + " GB" : "—");
-                // só o clock ao vivo, se algum sensor der; a velocidade nominal do pente não aparece
-                Set(r[2], N(snap.RamLiveClockMhz, "#,0", " MHz"));
-                var vis = snap.RamLiveClockMhz.HasValue ? Visibility.Visible : Visibility.Collapsed;   // sem sensor: a coluna nem aparece
-                r[2].Visibility = vis;
-                if (_ramClockLabel != null) _ramClockLabel.Visibility = vis;
+                Set(r[0], snap.RamUsedGb.HasValue ? snap.RamUsedGb.Value.ToString("0.0", Br) + " de " + snap.RamTotalGb.ToString("0.0", Br) + " GB" : "—");
+                // frequência: a ao vivo, se algum sensor der; senão a que a memória está rodando de fato (fixa, definida na BIOS/XMP)
+                Set(r[1], snap.RamLiveClockMhz.HasValue ? snap.RamLiveClockMhz.Value.ToString("#,0", Br) + " MHz"
+                        : snap.RamRunningMts.HasValue ? snap.RamRunningMts.Value.ToString("#,0", Br) + " MT/s" : "—");
+                Set(r[2], N(snap.RamPct, "0", "%"));
             }
         }
 

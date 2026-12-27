@@ -41,7 +41,7 @@ namespace Vitals
         public List<DiskMetric> Disks = new List<DiskMetric>();
         public double? CpuPowerW, GpuPowerW;
         public double? CpuClockMhz, GpuClockMhz, RamUsedGb;   // para o overlay
-        public double? RamLiveClockMhz;   // clock da RAM ao vivo, só se algum sensor informar (quase nunca)
+        public double? RamLiveClockMhz, RamRunningMts;   // clock ao vivo (só se um sensor der) e a velocidade em que a memória está rodando (WMI, fixa)   // clock da RAM ao vivo, só se algum sensor informar (quase nunca)
     }
 
     public sealed class DiskMetric

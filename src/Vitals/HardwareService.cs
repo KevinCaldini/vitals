@@ -364,6 +364,8 @@ namespace Vitals
                 var mem = hws.FirstOrDefault(h => h.HardwareType == HardwareType.Memory);
                 var clk = mem == null ? null : AllSensors(mem).FirstOrDefault(x => x.SensorType == SensorType.Clock && x.Value > 0);
                 snap.RamLiveClockMhz = clk?.Value;
+                var m = System.Text.RegularExpressions.Regex.Match(_ram?.Speed ?? "", @"(\d+) MT/s");
+                snap.RamRunningMts = m.Success ? double.Parse(m.Groups[1].Value) : (double?)null;
             }
             snap.CpuPowerW = cpuPower; snap.GpuPowerW = gpuPower;
 
