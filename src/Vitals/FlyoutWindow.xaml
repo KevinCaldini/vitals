@@ -275,6 +275,29 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <!-- rolagem das telas: a área que rola fica com 12 px de margem dos lados e embaixo e cantos de 4 px,
+             então o conteúdo some numa borda arredondada (e não num corte reto); a barra fica do lado de fora -->
+        <Style x:Key="PageScroll" TargetType="ScrollViewer">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollViewer">
+                        <Grid>
+                            <Grid Margin="12,0,12,12">
+                                <Border x:Name="Mask" CornerRadius="4" Background="Black"/>
+                                <ScrollContentPresenter x:Name="PART_ScrollContentPresenter" CanContentScroll="{TemplateBinding CanContentScroll}">
+                                    <ScrollContentPresenter.OpacityMask>
+                                        <VisualBrush Visual="{Binding ElementName=Mask}" Stretch="None"/>
+                                    </ScrollContentPresenter.OpacityMask>
+                                </ScrollContentPresenter>
+                            </Grid>
+                            <ScrollBar x:Name="PART_VerticalScrollBar" Style="{StaticResource ThinScroll}" HorizontalAlignment="Right" Margin="0,0,0,12"
+                                       Value="{TemplateBinding VerticalOffset}" Maximum="{TemplateBinding ScrollableHeight}"
+                                       ViewportSize="{TemplateBinding ViewportHeight}" Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}"/>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <!-- card quadrado (layout em grade, 2 por linha) -->
         <DataTemplate x:Key="GridCardTemplate">
             <Border x:Name="Card" CornerRadius="4" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1"
@@ -439,8 +462,8 @@
                 </Grid>
 
                 <!-- itens -->
-                <ScrollViewer Grid.Row="1" Style="{StaticResource OverlayScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" Visibility="{Binding MainVisibility}">
-                <StackPanel Margin="12,0,12,12">
+                <ScrollViewer Grid.Row="1" Style="{StaticResource PageScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" Visibility="{Binding MainVisibility}">
+                <StackPanel Margin="0">
                     <Button Style="{StaticResource DiagButton}" Click="OnDiagnose" Margin="0,0,0,8"
                             Visibility="{Binding DataContext.GearVisibility, RelativeSource={RelativeSource AncestorType=Window}}">
                         <Grid>
@@ -568,9 +591,9 @@
                 </ScrollViewer>
 
                 <!-- configurações -->
-                <ScrollViewer Grid.Row="1" Style="{StaticResource OverlayScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
+                <ScrollViewer Grid.Row="1" Style="{StaticResource PageScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
                               Visibility="{Binding SettingsVisibility}">
-                    <StackPanel Margin="12,0,12,12">
+                    <StackPanel Margin="0">
                         <TextBlock Text="Atualizações" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource C_A8A8A8}" Margin="6,2,0,8"/>
                         <Border CornerRadius="4" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
                             <Grid>
@@ -680,9 +703,9 @@
                 </ScrollViewer>
 
                 <!-- por que o PC está lento? -->
-                <ScrollViewer Grid.Row="1" x:Name="DiagScroll" Style="{StaticResource OverlayScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
+                <ScrollViewer Grid.Row="1" x:Name="DiagScroll" Style="{StaticResource PageScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
                               Visibility="{Binding DiagVisibility}">
-                    <StackPanel Margin="12,0,12,12">
+                    <StackPanel Margin="0">
                         <StackPanel x:Name="DiagList"/>
                         <Grid Margin="0,4,0,0">
                             <Button x:Name="DiagAgain" Content="Analisar de novo" Click="OnDiagnose" Style="{StaticResource Pill}" HorizontalAlignment="Left"/>
@@ -692,21 +715,21 @@
                 </ScrollViewer>
 
                 <!-- programas que abrem com o Windows -->
-                <ScrollViewer Grid.Row="1" x:Name="StartupScroll" Style="{StaticResource OverlayScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
+                <ScrollViewer Grid.Row="1" x:Name="StartupScroll" Style="{StaticResource PageScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
                               Visibility="{Binding StartupVisibility}">
-                    <StackPanel x:Name="StartupList" Margin="12,0,12,12"/>
+                    <StackPanel x:Name="StartupList" Margin="0"/>
                 </ScrollViewer>
 
                 <!-- o que ocupa espaço no disco -->
-                <ScrollViewer Grid.Row="1" x:Name="SpaceScroll" Style="{StaticResource OverlayScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
+                <ScrollViewer Grid.Row="1" x:Name="SpaceScroll" Style="{StaticResource PageScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
                               Visibility="{Binding SpaceVisibility}">
-                    <StackPanel x:Name="SpaceList" Margin="12,0,12,12"/>
+                    <StackPanel x:Name="SpaceList" Margin="0"/>
                 </ScrollViewer>
 
                 <!-- mais dados e ajustes de um card (setinha) -->
-                <ScrollViewer Grid.Row="1" x:Name="DetailScroll" Style="{StaticResource OverlayScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
+                <ScrollViewer Grid.Row="1" x:Name="DetailScroll" Style="{StaticResource PageScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
                               Visibility="{Binding DetailVisibility}">
-                    <StackPanel Margin="12,0,12,12">
+                    <StackPanel Margin="0">
                         <StackPanel x:Name="DetailData"/>
                         <StackPanel x:Name="DetailMid"/>
                         <StackPanel x:Name="DetailData2"/>
@@ -715,9 +738,9 @@
                 </ScrollViewer>
 
                 <!-- notas de atualização -->
-                <ScrollViewer Grid.Row="1" Style="{StaticResource OverlayScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
+                <ScrollViewer Grid.Row="1" Style="{StaticResource PageScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
                               Visibility="{Binding NotesVisibility}">
-                    <StackPanel x:Name="NotesList" Margin="12,0,12,12"/>
+                    <StackPanel x:Name="NotesList" Margin="0"/>
                 </ScrollViewer>
 
                 </Grid>
