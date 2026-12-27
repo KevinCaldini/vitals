@@ -74,7 +74,7 @@ namespace Vitals
             _flyout = new FlyoutWindow(_vm);
             _flyout.RefreshPeripherals(true);
             Theme.Changed += () => { _flyout.ApplyWindowTheme(); _vm.RefreshTheme(); };
-            _flyout.VisibilityToggled += () => { _speed?.BringToFront(); if (_hw != null) { _hw.Fast = _flyout.IsVisible; if (_flyout.IsVisible) _hw.Poke(); } };
+            _flyout.VisibilityToggled += () => { _speed?.BringToFront(); if (_hw != null) { _hw.Fast = _flyout.IsVisible || _overlayFast; if (_flyout.IsVisible) _hw.Poke(); } };
 
             CreateTray();
 
@@ -94,6 +94,7 @@ namespace Vitals
                 catch { }
             }));
             _hw.Start();
+            Overlay.Apply();   // overlay ligado da última vez: volta sozinho
 
             SystemEvents.UserPreferenceChanged += (s, ev) => Dispatcher.BeginInvoke(new Action(() => { RefreshTrayIcon(); _speed?.ApplyTheme(); Theme.Apply(); }));
             SystemEvents.DisplaySettingsChanged += (s, ev) => Dispatcher.BeginInvoke(new Action(RefreshTrayIcon));
@@ -123,6 +124,14 @@ namespace Vitals
         // ---------------- atualizações ----------------
 
         public static bool IsElevatedProcess { get; private set; }
+
+        bool _overlayFast;
+        /// <summary>Overlay na tela: sensores a cada 1 s (como com o painel aberto).</summary>
+        public void SetOverlayFast(bool on)
+        {
+            _overlayFast = on;
+            if (_hw != null) { _hw.Fast = on || (_flyout?.IsVisible ?? false); if (on) _hw.Poke(); }
+        }
         public static Snapshot LastSnapshot { get; private set; }
         bool _updateBalloon;
         System.Windows.Threading.DispatcherTimer _updateTimer;
@@ -504,6 +513,7 @@ namespace Vitals
             try { EnergyMeter.Instance.Save(); } catch { }
             TempHistory.SaveAll();
             try { NetAppMonitor.Stop(); } catch { }
+            Overlay.Shutdown();
             _exiting = true;
             try { _tray.Visible = false; _tray.Dispose(); } catch { }
             try { _hw?.Dispose(); } catch { }
@@ -516,6 +526,7 @@ namespace Vitals
             try { EnergyMeter.Instance.Save(); } catch { }
             TempHistory.SaveAll();
             try { NetAppMonitor.Stop(); } catch { }
+            Overlay.Shutdown();
             try { if (_tray != null) { _tray.Visible = false; _tray.Dispose(); } } catch { }
             base.OnExit(e);
         }

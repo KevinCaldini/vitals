@@ -40,6 +40,8 @@ namespace Vitals
         public string CpuLimitSource, GpuLimitSource;          // de onde veio o limite (explicação simples)
         public List<DiskMetric> Disks = new List<DiskMetric>();
         public double? CpuPowerW, GpuPowerW;
+        public double? CpuClockMhz, GpuClockMhz, RamUsedGb;   // para o overlay
+        public string RamSpeedMts;
     }
 
     public sealed class DiskMetric

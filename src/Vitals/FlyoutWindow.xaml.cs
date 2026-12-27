@@ -691,6 +691,7 @@ namespace Vitals
             AutoUpdate.IsChecked = Settings.Current.AutoUpdate;
             WatchStartup.IsChecked = Settings.Current.WatchStartup;
             NetSpeedSwitch.IsChecked = Settings.Current.ShowNetSpeed;
+            BuildOverlaySettings();
             VersionText.Text = "Vitals " + Updater.CurrentText;
             if (Updater.Ready != null) ShowReady(Updater.Ready);
             else if (!_checking) { UpdateStatus.Text = "Veja se tem uma versão nova do Vitals."; UpdateButton.Content = "Procurar atualizações"; UpdateButton.Style = (Style)FindResource("Pill"); }

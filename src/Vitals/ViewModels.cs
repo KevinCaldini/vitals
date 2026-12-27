@@ -61,6 +61,11 @@ namespace Vitals
         bool _hasDetail;
         public bool HasDetail { get => _hasDetail; set { Set(ref _hasDetail, value); Raise(nameof(ExploreVisibility)); } }
         public Visibility ExploreVisibility => (_drives != null && _drives.Count > 0) || _hasDetail ? Visibility.Visible : Visibility.Collapsed;
+        // ícone do overlay (só Processador, Placa de vídeo e Memória RAM)
+        public Visibility OverlayVisibility => Key == "cpu" || Key == "gpu" || Key == "ram" ? Visibility.Visible : Visibility.Collapsed;
+        public bool OverlayOn => Overlay.IsOn(Key);
+        public string OverlayTip => OverlayOn ? "Ocultar do overlay" : "Mostrar no overlay";
+        public void RaiseOverlay() { Raise(nameof(OverlayOn)); Raise(nameof(OverlayTip)); Raise(nameof(OverlayVisibility)); }
         public string ExploreTip => _drives != null && _drives.Count > 0 ? "Ver o que está ocupando espaço" : Key == "ram" ? "Ver quem está usando a memória" : "Ver mais e ajustar";
 
         public void Apply(ItemData d)

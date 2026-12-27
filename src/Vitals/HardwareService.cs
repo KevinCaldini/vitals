@@ -238,13 +238,14 @@ namespace Vitals
             var gpu = hws.FirstOrDefault(h => h.HardwareType == HardwareType.GpuNvidia)
                    ?? hws.FirstOrDefault(h => h.HardwareType == HardwareType.GpuAmd)
                    ?? hws.FirstOrDefault(h => h.HardwareType == HardwareType.GpuIntel);
-            double? gpuTemp = null, gpuLoad = null, gpuPower = null;
+            double? gpuTemp = null, gpuLoad = null, gpuPower = null, gpuClock = null;
             if (gpu != null)
             {
                 var all = AllSensors(gpu).ToList();
                 var temps = all.Where(s => s.SensorType == SensorType.Temperature && s.Value > 0).ToList();
                 gpuTemp = Pick(temps, "GPU Core") ?? temps.FirstOrDefault()?.Value;
                 gpuLoad = Pick(all.Where(s => s.SensorType == SensorType.Load).ToList(), "GPU Core", "D3D 3D");
+                gpuClock = Pick(all.Where(s => s.SensorType == SensorType.Clock && s.Value > 0).ToList(), "GPU Core");
                 var gpow = all.Where(s => s.SensorType == SensorType.Power && s.Value.HasValue && s.Value > 0 && s.Value < 1500).ToList();
                 gpuPower = Pick(gpow, "GPU Package", "GPU Power", "GPU Board Power", "GPU PPT", "GPU Total") ?? (gpow.Count > 0 ? gpow.Max(x => (double)x.Value.Value) : (double?)null);
                 string fan = "—";
@@ -356,6 +357,9 @@ namespace Vitals
             else { snap.CpuLimitAuto = 95; snap.CpuLimitSource = "média segura para processadores Intel"; }
             snap.CpuLoad = cpuLoad; snap.CpuTemp = cpuTemp; snap.GpuLoad = gpuLoad; snap.GpuTemp = gpuTemp;
             snap.RamPct = ramPct; snap.RamTotalGb = total / (1024.0 * 1024 * 1024);
+            snap.RamUsedGb = used / (1024.0 * 1024 * 1024);
+            snap.CpuClockMhz = cpuClock; snap.GpuClockMhz = gpuClock;
+            { var m = System.Text.RegularExpressions.Regex.Match(_ram?.Speed ?? "", @"\d+ MT/s"); snap.RamSpeedMts = m.Success ? m.Value : null; }
             snap.CpuPowerW = cpuPower; snap.GpuPowerW = gpuPower;
 
             // ---------- Conta de luz ----------
