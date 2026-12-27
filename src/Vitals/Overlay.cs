@@ -462,7 +462,9 @@ namespace Vitals
                 // camada + transparente ao mouse + nunca ativa + sem Alt+Tab
                 SetWindowLong(_hwnd, -20, ex | 0x80000 | 0x20 | 0x08000000 | 0x80 | 0x8);
             };
-            SizeChanged += (s, e) => Place();
+            // a cada mudança de tamanho (número maior, fonte, peça ligada) reancora pelo lado certo
+            SizeChanged += (s, e) => Place(e.NewSize);
+            DpiChanged += (s, e) => Dispatcher.BeginInvoke(new Action(() => Place()), DispatcherPriority.Loaded);
         }
 
         static Color ParseColor(string hex, Color fallback)
@@ -565,6 +567,7 @@ namespace Vitals
                         Put(g, lb, r, 1 + c * 2);
                         var v = T(12 * k, brush, HorizontalAlignment.Right);
                         v.TextAlignment = TextAlignment.Right;
+                        v.MinWidth = (c == 1 ? 64 : 40) * k;   // espaço para o maior valor comum: a largura quase não muda
                         v.Margin = new Thickness(0, r == 0 ? 0 : 5 * k, 0, 0);
                         Put(g, v, r, 2 + c * 2);
                         vals[c] = v;
@@ -574,7 +577,7 @@ namespace Vitals
                 root.Children.Add(g);
             }
             _card.Child = root;
-            Dispatcher.BeginInvoke(new Action(Place), DispatcherPriority.Loaded);   // trocou a posição ou o tamanho: reposiciona
+            Dispatcher.BeginInvoke(new Action(() => Place()), DispatcherPriority.Loaded);   // trocou a posição ou o tamanho: reposiciona
         }
 
         static string N(double? v, string fmt, string unit) => v.HasValue ? v.Value.ToString(fmt, Br) + unit : "—";
@@ -614,18 +617,24 @@ namespace Vitals
             }
         }
 
-        /// <summary>Uma das 9 posições da tela principal, com margem nas bordas. Em pixels de verdade.</summary>
-        void Place()
+        /// <summary>
+        /// Uma das 9 posições da tela principal, com margem nas bordas. Usa o tamanho que o WPF acabou de calcular
+        /// (e não o retângulo antigo da janela), então: coluna esquerda cresce para a direita, centro cresce para os
+        /// dois lados, direita cresce para a esquerda; o mesmo na vertical (topo para baixo, meio, base para cima).
+        /// </summary>
+        void Place(Size? newSize = null)
         {
             if (_hwnd == IntPtr.Zero) return;
+            var size = newSize ?? new Size(ActualWidth, ActualHeight);
+            if (size.Width <= 0 || size.Height <= 0) return;
             var scr = System.Windows.Forms.Screen.PrimaryScreen.Bounds;
-            GetWindowRect(_hwnd, out var rc);
-            int w = rc.Right - rc.Left, h = rc.Bottom - rc.Top;
-            double dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
-            int pad = (int)Math.Round(16 * dpi);
+            var dpi = VisualTreeHelper.GetDpi(this);
+            int w = (int)Math.Round(size.Width * dpi.DpiScaleX), h = (int)Math.Round(size.Height * dpi.DpiScaleY);
+            int pad = (int)Math.Round(16 * dpi.DpiScaleX);
             int p = OverlaySettings.Current.Pos, row = p / 3, col = p % 3;
             int x = col == 0 ? scr.Left + pad : col == 1 ? scr.Left + (scr.Width - w) / 2 : scr.Right - w - pad;
             int y = row == 0 ? scr.Top + pad : row == 1 ? scr.Top + (scr.Height - h) / 2 : scr.Bottom - h - pad;
+            // só move (o tamanho continua com o WPF), em pixels inteiros: não pula 1 px entre uma atualização e outra
             SetWindowPos(_hwnd, new IntPtr(-1), x, y, 0, 0, 0x0001 | 0x0010);   // NOSIZE | NOACTIVATE
         }
 
