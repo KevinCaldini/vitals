@@ -88,7 +88,7 @@ namespace Vitals
 
         static Border IconBox(string icon, Color color)
         {
-            var box = new Border { Width = 30, Height = 30, CornerRadius = new CornerRadius(6), Background = new SolidColorBrush(Theme.Argb(0x22, color.R, color.G, color.B)), VerticalAlignment = VerticalAlignment.Center };
+            var box = new Border { Width = 30, Height = 30, CornerRadius = new CornerRadius(4), Background = new SolidColorBrush(Theme.Argb(0x22, color.R, color.G, color.B)), VerticalAlignment = VerticalAlignment.Center };
             box.Child = new Path { Data = Geometry.Parse(icon), Stroke = new SolidColorBrush(color), StrokeThickness = 1.5, Width = 16, Height = 16, Stretch = Stretch.Uniform, StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
             return box;
         }

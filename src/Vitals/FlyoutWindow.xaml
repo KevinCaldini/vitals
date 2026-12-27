@@ -67,7 +67,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" CornerRadius="6" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1" Padding="14,10,14,10">
+                        <Border x:Name="Bd" CornerRadius="4" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1" Padding="14,10,14,10">
                             <ContentPresenter HorizontalAlignment="Stretch"/>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -277,7 +277,7 @@
         </Style>
         <!-- card quadrado (layout em grade, 2 por linha) -->
         <DataTemplate x:Key="GridCardTemplate">
-            <Border x:Name="Card" CornerRadius="6" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1"
+            <Border x:Name="Card" CornerRadius="4" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1"
                     Padding="12,10,12,10" Margin="3,0,3,6">
                 <Grid>
                     <Grid.RowDefinitions>
@@ -348,7 +348,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
                         <StackPanel>
-                            <Border x:Name="Bd" CornerRadius="6" Background="{DynamicResource C_0AFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="2" Padding="8" Height="86">
+                            <Border x:Name="Bd" CornerRadius="4" Background="{DynamicResource C_0AFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="2" Padding="8" Height="86">
                                 <ContentPresenter/>
                             </Border>
                             <TextBlock x:Name="Lbl" Text="{TemplateBinding Tag}" HorizontalAlignment="Center" Margin="0,6,0,0" FontSize="12" Foreground="{TemplateBinding Foreground}"/>
@@ -468,7 +468,7 @@
                     <ItemsControl x:Name="Cards" ItemsSource="{Binding Items}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border x:Name="Card" CornerRadius="6" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1"
+                                <Border x:Name="Card" CornerRadius="4" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1"
                                         Padding="14,11,14,12" Margin="0,0,0,6">
                                     <Border.RenderTransform>
                                         <ScaleTransform x:Name="CardScale" ScaleX="1" ScaleY="1"/>
@@ -572,7 +572,7 @@
                               Visibility="{Binding SettingsVisibility}">
                     <StackPanel Margin="12,0,12,12">
                         <TextBlock Text="Atualizações" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource C_A8A8A8}" Margin="6,2,0,8"/>
-                        <Border CornerRadius="6" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
+                        <Border CornerRadius="4" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <StackPanel Margin="0,0,12,0">
@@ -582,7 +582,7 @@
                                 <Button Grid.Column="1" x:Name="UpdateButton" Content="Procurar atualizações" Click="OnCheckUpdates" Style="{StaticResource Pill}"/>
                             </Grid>
                         </Border>
-                        <Border CornerRadius="6" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
+                        <Border CornerRadius="4" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <StackPanel Margin="0,0,12,0">
@@ -592,7 +592,7 @@
                                 <CheckBox Grid.Column="1" x:Name="AutoUpdate" Style="{StaticResource Switch}" VerticalAlignment="Center" Click="OnAutoUpdate"/>
                             </Grid>
                         </Border>
-                        <Border CornerRadius="6" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
+                        <Border CornerRadius="4" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <StackPanel Margin="0,0,12,0">
@@ -603,11 +603,11 @@
                             </Grid>
                         </Border>
                         <TextBlock Text="Aparência" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource C_A8A8A8}" Margin="6,12,0,8"/>
-                        <Border CornerRadius="6" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
+                        <Border CornerRadius="4" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
                             <StackPanel>
                                 <TextBlock Text="Tema" FontSize="13" FontWeight="SemiBold"/>
                                 <TextBlock Text="No automático, o Vitals fica claro ou escuro junto com o Windows." TextWrapping="Wrap" Foreground="{DynamicResource C_A8A8A8}" FontSize="11.5" Margin="0,3,0,10"/>
-                                <Border CornerRadius="6" Background="{DynamicResource C_0AFFFFFF}" BorderBrush="{DynamicResource C_14FFFFFF}" BorderThickness="1" Padding="3">
+                                <Border CornerRadius="4" Background="{DynamicResource C_0AFFFFFF}" BorderBrush="{DynamicResource C_14FFFFFF}" BorderThickness="1" Padding="3">
                                     <UniformGrid Columns="3">
                                         <RadioButton x:Name="ThemeAuto" Content="Automático" Style="{StaticResource SegItem}" GroupName="theme" Tag="auto" Checked="OnThemePick"/>
                                         <RadioButton x:Name="ThemeLight" Content="Claro" Style="{StaticResource SegItem}" GroupName="theme" Tag="light" Checked="OnThemePick"/>
@@ -616,7 +616,7 @@
                                 </Border>
                             </StackPanel>
                         </Border>
-                        <Border CornerRadius="6" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
+                        <Border CornerRadius="4" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
                             <StackPanel>
                                 <TextBlock Text="Layout dos cards" FontSize="13" FontWeight="SemiBold"/>
                                 <TextBlock Text="Em lista, um card por linha. Em grade, cards quadrados, dois por linha." TextWrapping="Wrap" Foreground="{DynamicResource C_A8A8A8}" FontSize="11.5" Margin="0,3,0,10"/>
@@ -634,7 +634,7 @@
                             </StackPanel>
                         </Border>
                         <TextBlock Text="Barra de tarefas" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource C_A8A8A8}" Margin="6,12,0,8"/>
-                        <Border CornerRadius="6" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
+                        <Border CornerRadius="4" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <StackPanel Margin="0,0,12,0">
@@ -645,7 +645,7 @@
                             </Grid>
                         </Border>
                         <TextBlock Text="Inicialização do Windows" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource C_A8A8A8}" Margin="6,12,0,8"/>
-                        <Border CornerRadius="6" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
+                        <Border CornerRadius="4" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <StackPanel Margin="0,0,12,0">
@@ -655,7 +655,7 @@
                                 <CheckBox Grid.Column="1" x:Name="WatchStartup" Style="{StaticResource Switch}" VerticalAlignment="Center" Click="OnWatchStartup"/>
                             </Grid>
                         </Border>
-                        <Border CornerRadius="6" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
+                        <Border CornerRadius="4" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <StackPanel Margin="0,0,12,0">
@@ -666,7 +666,7 @@
                             </Grid>
                         </Border>
                         <TextBlock Text="Sobre" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource C_A8A8A8}" Margin="6,12,0,8"/>
-                        <Border CornerRadius="6" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
+                        <Border CornerRadius="4" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <StackPanel Margin="0,0,12,0">
@@ -708,6 +708,8 @@
                               Visibility="{Binding DetailVisibility}">
                     <StackPanel Margin="12,0,12,12">
                         <StackPanel x:Name="DetailData"/>
+                        <StackPanel x:Name="DetailMid"/>
+                        <StackPanel x:Name="DetailData2"/>
                         <StackPanel x:Name="DetailAdjust"/>
                     </StackPanel>
                 </ScrollViewer>

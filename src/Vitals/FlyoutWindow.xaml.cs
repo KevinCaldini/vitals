@@ -73,6 +73,7 @@ namespace Vitals
             bool wasVisible = IsVisible;
             if (!wasVisible && App.LastSnapshot != null) VM.Apply(App.LastSnapshot);
             if (!wasVisible) RefreshPeripherals(false);
+            if (!wasVisible) WarmNetApps();   // já começa a medir o consumo por app, para a tela Internet abrir pronta
             try
             {
                 var scr = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(_anchor.X, _anchor.Y));
@@ -795,7 +796,7 @@ namespace Vitals
             var cur = Updater.CurrentText;
             foreach (var n in ReleaseNotes.All())
             {
-                var card = new Border { CornerRadius = new CornerRadius(6), Background = CardFill, BorderBrush = CardStroke, BorderThickness = new Thickness(1), Padding = new Thickness(14, 10, 14, 12), Margin = new Thickness(0, 0, 0, 6) };
+                var card = new Border { CornerRadius = new CornerRadius(4), Background = CardFill, BorderBrush = CardStroke, BorderThickness = new Thickness(1), Padding = new Thickness(14, 10, 14, 12), Margin = new Thickness(0, 0, 0, 6) };
                 var sp = new StackPanel();
                 var head = new StackPanel { Orientation = Orientation.Horizontal };
                 head.Children.Add(new TextBlock { Text = "Versão " + n.Version, FontSize = 13, FontWeight = FontWeights.SemiBold });
@@ -1076,7 +1077,7 @@ namespace Vitals
 
         static Border Card(UIElement child, Brush border) => new Border
         {
-            CornerRadius = new CornerRadius(6), Background = CardFill,
+            CornerRadius = new CornerRadius(4), Background = CardFill,
             BorderBrush = border ?? CardStroke, BorderThickness = new Thickness(1),
             Padding = new Thickness(14, 11, 14, 12), Margin = new Thickness(0, 0, 0, 6), Child = child,
         };

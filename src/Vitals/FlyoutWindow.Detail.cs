@@ -33,6 +33,8 @@ namespace Vitals
             _sleepJustSet = false;
             VM.DetailTitle = title;
             VM.Page = "detail";
+            DetailMid.Children.Clear();
+            if (key == "net") DetailMid.Children.Add(NetAppsSection());   // "Consumo por aplicativo": a mesma seção de antes, já com os dados
             RenderDetailData();
             RenderDetailAdjust();
             DetailScroll.ScrollToTop();
@@ -44,7 +46,6 @@ namespace Vitals
         public void RefreshDetail()
         {
             if (VM.Page != "detail" || _detailKey == null) return;
-            if (_detailKey == "net" && _netTimer != null && !_netTimer.IsEnabled && _netRows != null) _netTimer.Start(); // painel aberto de novo na tela Internet
             // RAM: lê a lista de programas fora da linha da tela; quando chega, a tela é redesenhada
             if (_detailKey == "ram") { if ((DateTime.Now - _ramAt).TotalSeconds >= 1.8) StartRamSample(); return; }
             double every = _detailKey == "energy" ? 5 : _detailKey == "net" ? 3 : 2;
@@ -60,6 +61,7 @@ namespace Vitals
             _chartHover = false;
             HideChartTip(true);
             DetailData.Children.Clear();
+            DetailData2.Children.Clear();
             try
             {
                 if (_detailKey == "energy") RenderEnergy();
@@ -75,7 +77,6 @@ namespace Vitals
         {
             DetailAdjust.Children.Clear();
             if (_detailKey == "ram") return; // a RAM não tem ajustes
-            if (_detailKey == "net") NetAppsSection();   // "Consumo por aplicativo", entre as quedas e os ajustes
             DetailAdjust.Children.Add(SectionAt("Ajustes", 12));
             if (_detailKey == "energy") EnergyAdjust();
             else if (_detailKey == "cpu" || _detailKey == "gpu") PartAdjust(_detailKey == "cpu");
@@ -101,7 +102,7 @@ namespace Vitals
                 rb.Checked += (s, e) => { if (_energyTab != idx) { _energyTab = idx; RenderDetailData(); } };
                 seg.Children.Add(rb);
             }
-            DetailData.Children.Add(new Border { CornerRadius = new CornerRadius(6), Background = new SolidColorBrush(Theme.Argb(0x0A, 0xFF, 0xFF, 0xFF)), BorderBrush = new SolidColorBrush(Theme.Argb(0x14, 0xFF, 0xFF, 0xFF)), BorderThickness = new Thickness(1), Padding = new Thickness(3), Margin = new Thickness(0, 0, 0, 8), Child = seg });
+            DetailData.Children.Add(new Border { CornerRadius = new CornerRadius(4), Background = new SolidColorBrush(Theme.Argb(0x0A, 0xFF, 0xFF, 0xFF)), BorderBrush = new SolidColorBrush(Theme.Argb(0x14, 0xFF, 0xFF, 0xFF)), BorderThickness = new Thickness(1), Padding = new Thickness(3), Margin = new Thickness(0, 0, 0, 8), Child = seg });
 
             DateTime from = _energyTab == 0 ? today : _energyTab == 1 ? today.AddDays(-6) : monthStart;
             double wh = m.SumWh(from, today);
@@ -267,7 +268,7 @@ namespace Vitals
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             g.ColumnDefinitions.Add(new ColumnDefinition());
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var box = new Border { Width = 30, Height = 30, CornerRadius = new CornerRadius(6), Background = new SolidColorBrush(Theme.Argb(0x22, color.R, color.G, color.B)), VerticalAlignment = VerticalAlignment.Center };
+            var box = new Border { Width = 30, Height = 30, CornerRadius = new CornerRadius(4), Background = new SolidColorBrush(Theme.Argb(0x22, color.R, color.G, color.B)), VerticalAlignment = VerticalAlignment.Center };
             box.Child = new Path { Data = Geometry.Parse(icon), Stroke = new SolidColorBrush(color), StrokeThickness = 1.5, Width = 17, Height = 17, Stretch = Stretch.Uniform, StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             g.Children.Add(box);
             var mid = new StackPanel { Margin = new Thickness(12, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
@@ -471,7 +472,7 @@ namespace Vitals
                 rb.Checked += (s, e) => { st.EnergyFlag = idx; st.Save(); RenderDetailData(); };
                 flags.Children.Add(rb);
             }
-            bsp.Children.Add(new Border { CornerRadius = new CornerRadius(6), Background = new SolidColorBrush(Theme.Argb(0x0A, 0xFF, 0xFF, 0xFF)), BorderBrush = new SolidColorBrush(Theme.Argb(0x14, 0xFF, 0xFF, 0xFF)), BorderThickness = new Thickness(1), Padding = new Thickness(3), Child = flags });
+            bsp.Children.Add(new Border { CornerRadius = new CornerRadius(4), Background = new SolidColorBrush(Theme.Argb(0x0A, 0xFF, 0xFF, 0xFF)), BorderBrush = new SolidColorBrush(Theme.Argb(0x14, 0xFF, 0xFF, 0xFF)), BorderThickness = new Thickness(1), Padding = new Thickness(3), Child = flags });
             DetailAdjust.Children.Add(Card(bsp, null));
 
             // monitor e caixas de som
@@ -672,7 +673,7 @@ namespace Vitals
             DetailData.Children.Add(Card(ts, null));
 
             // ----- estabilidade nas últimas 24 h -----
-            DetailData.Children.Add(SectionAt("Estabilidade nas últimas 24 horas", 12));
+            DetailData2.Children.Add(SectionAt("Estabilidade nas últimas 24 horas", 12));
             var hours = NetMonitor.Last24h();
             var bars = new List<(double? V, string Label, string Tip, bool Now, bool Future)>();
             for (int i = 0; i < hours.Count; i++)
@@ -690,14 +691,14 @@ namespace Vitals
             chartCard.Children.Add(Chart(bars, 56, 3));
             var cc = Card(chartCard, null);
             cc.Padding = new Thickness(14, 11, 14, 8);
-            DetailData.Children.Add(cc);
+            DetailData2.Children.Add(cc);
 
             // ----- histórico de quedas e oscilações -----
-            DetailData.Children.Add(SectionAt("Quedas e oscilações (7 dias)", 12));
+            DetailData2.Children.Add(SectionAt("Quedas e oscilações (7 dias)", 12));
             var evs = NetMonitor.Events(7);
             if (evs.Count == 0)
             {
-                DetailData.Children.Add(new TextBlock { Text = "Nenhuma queda nem oscilação. A internet está estável.", Foreground = Gray(0xA8), FontSize = 12, Margin = new Thickness(6, 0, 6, 4) });
+                DetailData2.Children.Add(new TextBlock { Text = "Nenhuma queda nem oscilação. A internet está estável.", Foreground = Gray(0xA8), FontSize = 12, Margin = new Thickness(6, 0, 6, 4) });
                 return;
             }
             var list = new StackPanel();
@@ -721,7 +722,7 @@ namespace Vitals
             }
             var lc = Card(list, null);
             lc.Padding = new Thickness(14, 11, 14, 3);
-            DetailData.Children.Add(lc);
+            DetailData2.Children.Add(lc);
         }
 
         static string WhenText(DateTime d)
@@ -830,7 +831,7 @@ namespace Vitals
                 g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 g.ColumnDefinitions.Add(new ColumnDefinition());
                 g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                var box = new Border { Width = 30, Height = 30, CornerRadius = new CornerRadius(6), Background = new SolidColorBrush(Theme.Argb(0x22, color.R, color.G, color.B)) };
+                var box = new Border { Width = 30, Height = 30, CornerRadius = new CornerRadius(4), Background = new SolidColorBrush(Theme.Argb(0x22, color.R, color.G, color.B)) };
                 box.Child = new Path { Data = Geometry.Parse(icon), Stroke = new SolidColorBrush(color), StrokeThickness = 1.5, Width = 17, Height = 17, Stretch = Stretch.Uniform, StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
                 g.Children.Add(box);
                 var mid = new StackPanel { Margin = new Thickness(12, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };

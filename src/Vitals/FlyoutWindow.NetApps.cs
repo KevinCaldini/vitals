@@ -39,9 +39,28 @@ namespace Vitals
 
         static readonly ConcurrentDictionary<string, ImageSource> _iconCache = new ConcurrentDictionary<string, ImageSource>(StringComparer.OrdinalIgnoreCase);
 
-        void NetAppsSection()
+        StackPanel _netSection;
+        DateTime _netLastSeen;
+
+        /// <summary>Painel abriu: liga a medição já, para a tela Internet abrir com a lista pronta.</summary>
+        void WarmNetApps()
         {
-            DetailAdjust.Children.Add(SectionAt("Consumo por aplicativo", 12));
+            if (_netSection != null) { _netLastSeen = DateTime.Now; StartNetTimer(); return; }
+            try { NetAppsSection(); } catch (Exception ex) { Log.Write("rede por app: " + ex.Message); }
+        }
+
+        /// <summary>A seção é criada uma vez só e reaproveitada: sair e voltar para a tela Internet não zera nada.</summary>
+        UIElement NetAppsSection()
+        {
+            _netLastSeen = DateTime.Now;
+            if (_netSection != null)
+            {
+                if (_netSection.Parent is Panel old) old.Children.Remove(_netSection);
+                StartNetTimer();
+                return _netSection;
+            }
+            _netSection = new StackPanel();
+            _netSection.Children.Add(SectionAt("Consumo por aplicativo", 12));
             _netByKey.Clear();
 
             var sp = new StackPanel();
@@ -49,8 +68,9 @@ namespace Vitals
             var head = NetGrid();
             head.Margin = new Thickness(0, 0, 0, 6);
             head.Children.Add(HeadCell("Aplicativo", 0, 2, HorizontalAlignment.Left));
-            head.Children.Add(HeadCell("↓", 2, 1, HorizontalAlignment.Right, "Baixando agora"));
-            head.Children.Add(HeadCell("↑", 3, 1, HorizontalAlignment.Right, "Enviando agora"));
+            // as mesmas setas do botão da internet no topo: azul baixando, roxa enviando
+            head.Children.Add(HeadArrow(true, 2));
+            head.Children.Add(HeadArrow(false, 3));
             sp.Children.Add(head);
             sp.Children.Add(new Border { Height = 1, Background = new SolidColorBrush(Theme.Argb(0x14, 0xFF, 0xFF, 0xFF)), Margin = new Thickness(0, 0, 0, 4) });
 
@@ -69,7 +89,7 @@ namespace Vitals
 
             var card = Card(sp, null);
             card.Padding = new Thickness(14, 10, 10, 10);
-            DetailAdjust.Children.Add(card);
+            _netSection.Children.Add(card);
 
             // quem já estava cortado aparece logo, mesmo sem usar a internet
             foreach (var b in NetBlocker.List.ToList()) EnsureRow(b.Path, b.Path, b.Name);
@@ -77,33 +97,36 @@ namespace Vitals
 
             _netLastTake = DateTime.Now;
             _netTick = 0;
-            Task.Run(() =>
-            {
-                NetAppMonitor.Start();
-                NetBlocker.Reconcile();
-                NetAppMonitor.Take();   // descarta o que juntou antes de começar a contar
-            }).ContinueWith(_ => Dispatcher.BeginInvoke(new Action(() =>
+            Task.Run(NetAppMonitor.Start);
+            Task.Run(NetBlocker.Reconcile).ContinueWith(_ => Dispatcher.BeginInvoke(new Action(() =>
             {
                 // tirou alguma regra por fora? some o "Cortado"
                 foreach (var r in _netByKey.Values.ToList()) RefreshRowState(r);
                 UpdateNetEmpty();
             })));
 
+            StartNetTimer();
+            return _netSection;
+        }
+
+        void StartNetTimer()
+        {
             if (_netTimer == null)
             {
                 _netTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1) };
                 _netTimer.Tick += (s, e) => NetTick();
             }
-            _netTimer.Start();
+            if (!_netTimer.IsEnabled) { _netLastTake = DateTime.Now; _netTimer.Start(); }
         }
 
         bool NetVisible => IsVisible && VM.Page == "detail" && _detailKey == "net" && _netRows != null;
 
         void NetTick()
         {
-            if (!NetVisible)
+            if (IsVisible) _netLastSeen = DateTime.Now;
+            else if ((DateTime.Now - _netLastSeen).TotalMinutes >= 3)
             {
-                // saiu da tela Internet (ou fechou o painel): para de medir, CPU volta a quase zero
+                // painel fechado há 3 minutos: para de medir, a CPU volta a quase zero (a lista fica guardada)
                 _netTimer.Stop();
                 Task.Run(NetAppMonitor.Stop);
                 return;
@@ -130,7 +153,7 @@ namespace Vitals
             }).ContinueWith(t => Dispatcher.BeginInvoke(new Action(() =>
             {
                 _netSampling = false;
-                if (t.IsFaulted || !NetVisible) return;
+                if (t.IsFaulted || _netRows == null) return;
                 ApplyNetSample(t.Result, secs);
             })));
         }
@@ -162,7 +185,8 @@ namespace Vitals
                 SetText(r.UpText, NetSpeed.Format(r.Up));
             }
             // reordena a cada 3 s, e não com o mouse em cima (o botão não foge do clique)
-            if (++_netTick % 3 == 0 && !_netRows.IsMouseOver) SortNetRows();
+            // fora da tela ordena sempre (volta já arrumada); na tela, a cada 3 s
+            if (!NetVisible || (++_netTick % 3 == 0 && !_netRows.IsMouseOver)) SortNetRows();
             UpdateNetEmpty();
         }
 
@@ -206,6 +230,21 @@ namespace Vitals
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(62) });
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(74) });
             return g;
+        }
+
+        static UIElement HeadArrow(bool down, int col)
+        {
+            var path = new System.Windows.Shapes.Path
+            {
+                Width = 10, Height = 12, Stretch = Stretch.Uniform, StrokeThickness = 1.4,
+                Data = Geometry.Parse(down ? "M5,1 V11 M1,7 L5,11 L9,7" : "M5,11 V1 M1,5 L5,1 L9,5"),
+                StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round,
+                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0),
+                ToolTip = down ? "Baixando agora" : "Enviando agora", Fill = Brushes.Transparent,
+            };
+            path.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, down ? "C_4CC2FF" : "C_C9A0FF");
+            Grid.SetColumn(path, col);
+            return path;
         }
 
         static TextBlock HeadCell(string text, int col, int span, HorizontalAlignment h, string tip = null)
