@@ -1,5 +1,13 @@
 # Notas de atualização do Vitals
 
+## 1.8.0
+- Novo: "Consumo por aplicativo" na tela Internet. Mostra quanto cada programa está baixando e enviando agora, com o ícone e o nome, do que mais usa para o que menos usa.
+- Novo: botão "Cortar" em cada programa, que corta a internet só dele pelo Firewall do Windows (a placa de rede não é desligada), e "Liberar" para devolver. Os programas cortados ficam no topo da lista com a etiqueta "Bloqueado", mesmo depois de reiniciar.
+- Peças internas do Windows (como svchost e o antivírus) mostram um aviso curto antes de cortar. Apps comuns da Microsoft, como Copilot e Fotos, cortam direto.
+- A lista começa a ser medida quando o painel abre, então a tela Internet já abre pronta, e não zera ao sair e voltar.
+- Visual: as setas de download e upload da tabela são as mesmas do botão da internet no topo (azul e roxa).
+- Visual: a área que rola de todas as telas ganhou margem embaixo e cantos internos arredondados de 8 px.
+
 ## 1.7.1
 - Segurança: a atualização automática só é instalada depois de conferida (SHA-256), e é conferida de novo logo antes de rodar, com o arquivo travado contra troca.
 - Segurança: na instalação, o .NET só roda com a assinatura da Microsoft, e o driver PawnIO só roda com a assinatura do autor dele.
