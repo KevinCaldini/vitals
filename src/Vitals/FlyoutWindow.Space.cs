@@ -53,7 +53,7 @@ namespace Vitals
             headPanel.Children.Add(g);
             if (used > 0)
                 headPanel.Children.Add(new ProgressBar { Style = (Style)FindResource("Bar"), Height = 3, Value = Math.Min(100, c.Bytes * 100.0 / used), Margin = new Thickness(0, 7, 0, 0) });
-            var head = new Border { Child = headPanel, Padding = new Thickness(14, 9, 14, 10), CornerRadius = new CornerRadius(8), Cursor = Cursors.Hand };
+            var head = new Border { Child = headPanel, Padding = new Thickness(14, 9, 14, 10), CornerRadius = new CornerRadius(6), Cursor = Cursors.Hand };
             SmoothHover(head, 0x0B);
 
             // ----- itens (linhas finas) -----

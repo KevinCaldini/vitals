@@ -1,6 +1,7 @@
 <Window x:Class="Vitals.FlyoutWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:Vitals"
         Title="Vitals"
         WindowStyle="SingleBorderWindow" AllowsTransparency="False" Background="Transparent"
         ShowInTaskbar="False" Topmost="True" ResizeMode="NoResize"
@@ -67,7 +68,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" CornerRadius="8" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1" Padding="14,10,14,10">
+                        <Border x:Name="Bd" CornerRadius="6" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1" Padding="14,10,14,10">
                             <ContentPresenter HorizontalAlignment="Stretch"/>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -275,9 +276,26 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <!-- rolagem das telas: a área que rola tem 12 px de margem dos lados e embaixo e cantos internos de 8 px
+             (o conteúdo some numa borda arredondada, não num corte reto); a barra fica do lado de fora, na margem -->
+        <Style x:Key="PageScroll" TargetType="ScrollViewer">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollViewer">
+                        <Grid>
+                            <ScrollContentPresenter x:Name="PART_ScrollContentPresenter" CanContentScroll="{TemplateBinding CanContentScroll}"
+                                                    Margin="12,0,12,12" local:RoundClip.Radius="8"/>
+                            <ScrollBar x:Name="PART_VerticalScrollBar" Style="{StaticResource ThinScroll}" HorizontalAlignment="Right" Margin="0,0,0,12"
+                                       Value="{TemplateBinding VerticalOffset}" Maximum="{TemplateBinding ScrollableHeight}"
+                                       ViewportSize="{TemplateBinding ViewportHeight}" Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}"/>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <!-- card quadrado (layout em grade, 2 por linha) -->
         <DataTemplate x:Key="GridCardTemplate">
-            <Border x:Name="Card" CornerRadius="8" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1"
+            <Border x:Name="Card" CornerRadius="6" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1"
                     Padding="12,10,12,10" Margin="3,0,3,6">
                 <Grid>
                     <Grid.RowDefinitions>
@@ -348,7 +366,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
                         <StackPanel>
-                            <Border x:Name="Bd" CornerRadius="8" Background="{DynamicResource C_0AFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="2" Padding="8" Height="86">
+                            <Border x:Name="Bd" CornerRadius="6" Background="{DynamicResource C_0AFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="2" Padding="8" Height="86">
                                 <ContentPresenter/>
                             </Border>
                             <TextBlock x:Name="Lbl" Text="{TemplateBinding Tag}" HorizontalAlignment="Center" Margin="0,6,0,0" FontSize="12" Foreground="{TemplateBinding Foreground}"/>
@@ -439,8 +457,8 @@
                 </Grid>
 
                 <!-- itens -->
-                <ScrollViewer Grid.Row="1" Style="{StaticResource OverlayScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" Visibility="{Binding MainVisibility}">
-                <StackPanel Margin="12,0,12,12">
+                <ScrollViewer Grid.Row="1" Style="{StaticResource PageScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" Visibility="{Binding MainVisibility}">
+                <StackPanel Margin="0">
                     <Button Style="{StaticResource DiagButton}" Click="OnDiagnose" Margin="0,0,0,8"
                             Visibility="{Binding DataContext.GearVisibility, RelativeSource={RelativeSource AncestorType=Window}}">
                         <Grid>
@@ -468,7 +486,7 @@
                     <ItemsControl x:Name="Cards" ItemsSource="{Binding Items}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border x:Name="Card" CornerRadius="8" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1"
+                                <Border x:Name="Card" CornerRadius="6" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1"
                                         Padding="14,11,14,12" Margin="0,0,0,6">
                                     <Border.RenderTransform>
                                         <ScaleTransform x:Name="CardScale" ScaleX="1" ScaleY="1"/>
@@ -568,11 +586,11 @@
                 </ScrollViewer>
 
                 <!-- configurações -->
-                <ScrollViewer Grid.Row="1" Style="{StaticResource OverlayScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
+                <ScrollViewer Grid.Row="1" Style="{StaticResource PageScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
                               Visibility="{Binding SettingsVisibility}">
-                    <StackPanel Margin="12,0,12,12">
+                    <StackPanel Margin="0">
                         <TextBlock Text="Atualizações" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource C_A8A8A8}" Margin="6,2,0,8"/>
-                        <Border CornerRadius="8" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
+                        <Border CornerRadius="6" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <StackPanel Margin="0,0,12,0">
@@ -582,7 +600,7 @@
                                 <Button Grid.Column="1" x:Name="UpdateButton" Content="Procurar atualizações" Click="OnCheckUpdates" Style="{StaticResource Pill}"/>
                             </Grid>
                         </Border>
-                        <Border CornerRadius="8" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
+                        <Border CornerRadius="6" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <StackPanel Margin="0,0,12,0">
@@ -592,7 +610,7 @@
                                 <CheckBox Grid.Column="1" x:Name="AutoUpdate" Style="{StaticResource Switch}" VerticalAlignment="Center" Click="OnAutoUpdate"/>
                             </Grid>
                         </Border>
-                        <Border CornerRadius="8" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
+                        <Border CornerRadius="6" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <StackPanel Margin="0,0,12,0">
@@ -603,11 +621,11 @@
                             </Grid>
                         </Border>
                         <TextBlock Text="Aparência" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource C_A8A8A8}" Margin="6,12,0,8"/>
-                        <Border CornerRadius="8" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
+                        <Border CornerRadius="6" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
                             <StackPanel>
                                 <TextBlock Text="Tema" FontSize="13" FontWeight="SemiBold"/>
                                 <TextBlock Text="No automático, o Vitals fica claro ou escuro junto com o Windows." TextWrapping="Wrap" Foreground="{DynamicResource C_A8A8A8}" FontSize="11.5" Margin="0,3,0,10"/>
-                                <Border CornerRadius="8" Background="{DynamicResource C_0AFFFFFF}" BorderBrush="{DynamicResource C_14FFFFFF}" BorderThickness="1" Padding="3">
+                                <Border CornerRadius="6" Background="{DynamicResource C_0AFFFFFF}" BorderBrush="{DynamicResource C_14FFFFFF}" BorderThickness="1" Padding="3">
                                     <UniformGrid Columns="3">
                                         <RadioButton x:Name="ThemeAuto" Content="Automático" Style="{StaticResource SegItem}" GroupName="theme" Tag="auto" Checked="OnThemePick"/>
                                         <RadioButton x:Name="ThemeLight" Content="Claro" Style="{StaticResource SegItem}" GroupName="theme" Tag="light" Checked="OnThemePick"/>
@@ -616,7 +634,7 @@
                                 </Border>
                             </StackPanel>
                         </Border>
-                        <Border CornerRadius="8" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
+                        <Border CornerRadius="6" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
                             <StackPanel>
                                 <TextBlock Text="Layout dos cards" FontSize="13" FontWeight="SemiBold"/>
                                 <TextBlock Text="Em lista, um card por linha. Em grade, cards quadrados, dois por linha." TextWrapping="Wrap" Foreground="{DynamicResource C_A8A8A8}" FontSize="11.5" Margin="0,3,0,10"/>
@@ -634,7 +652,7 @@
                             </StackPanel>
                         </Border>
                         <TextBlock Text="Barra de tarefas" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource C_A8A8A8}" Margin="6,12,0,8"/>
-                        <Border CornerRadius="8" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
+                        <Border CornerRadius="6" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <StackPanel Margin="0,0,12,0">
@@ -645,7 +663,7 @@
                             </Grid>
                         </Border>
                         <TextBlock Text="Inicialização do Windows" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource C_A8A8A8}" Margin="6,12,0,8"/>
-                        <Border CornerRadius="8" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
+                        <Border CornerRadius="6" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <StackPanel Margin="0,0,12,0">
@@ -655,7 +673,7 @@
                                 <CheckBox Grid.Column="1" x:Name="WatchStartup" Style="{StaticResource Switch}" VerticalAlignment="Center" Click="OnWatchStartup"/>
                             </Grid>
                         </Border>
-                        <Border CornerRadius="8" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
+                        <Border CornerRadius="6" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <StackPanel Margin="0,0,12,0">
@@ -666,7 +684,7 @@
                             </Grid>
                         </Border>
                         <TextBlock Text="Sobre" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource C_A8A8A8}" Margin="6,12,0,8"/>
-                        <Border CornerRadius="8" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
+                        <Border CornerRadius="6" Background="{DynamicResource C_0FFFFFFF}" BorderBrush="{DynamicResource C_17FFFFFF}" BorderThickness="1" Padding="14,11,14,12" Margin="0,0,0,6">
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <StackPanel Margin="0,0,12,0">
@@ -680,9 +698,9 @@
                 </ScrollViewer>
 
                 <!-- por que o PC está lento? -->
-                <ScrollViewer Grid.Row="1" x:Name="DiagScroll" Style="{StaticResource OverlayScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
+                <ScrollViewer Grid.Row="1" x:Name="DiagScroll" Style="{StaticResource PageScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
                               Visibility="{Binding DiagVisibility}">
-                    <StackPanel Margin="12,0,12,12">
+                    <StackPanel Margin="0">
                         <StackPanel x:Name="DiagList"/>
                         <Grid Margin="0,4,0,0">
                             <Button x:Name="DiagAgain" Content="Analisar de novo" Click="OnDiagnose" Style="{StaticResource Pill}" HorizontalAlignment="Left"/>
@@ -692,21 +710,21 @@
                 </ScrollViewer>
 
                 <!-- programas que abrem com o Windows -->
-                <ScrollViewer Grid.Row="1" x:Name="StartupScroll" Style="{StaticResource OverlayScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
+                <ScrollViewer Grid.Row="1" x:Name="StartupScroll" Style="{StaticResource PageScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
                               Visibility="{Binding StartupVisibility}">
-                    <StackPanel x:Name="StartupList" Margin="12,0,12,12"/>
+                    <StackPanel x:Name="StartupList" Margin="0"/>
                 </ScrollViewer>
 
                 <!-- o que ocupa espaço no disco -->
-                <ScrollViewer Grid.Row="1" x:Name="SpaceScroll" Style="{StaticResource OverlayScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
+                <ScrollViewer Grid.Row="1" x:Name="SpaceScroll" Style="{StaticResource PageScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
                               Visibility="{Binding SpaceVisibility}">
-                    <StackPanel x:Name="SpaceList" Margin="12,0,12,12"/>
+                    <StackPanel x:Name="SpaceList" Margin="0"/>
                 </ScrollViewer>
 
                 <!-- mais dados e ajustes de um card (setinha) -->
-                <ScrollViewer Grid.Row="1" x:Name="DetailScroll" Style="{StaticResource OverlayScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
+                <ScrollViewer Grid.Row="1" x:Name="DetailScroll" Style="{StaticResource PageScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
                               Visibility="{Binding DetailVisibility}">
-                    <StackPanel Margin="12,0,12,12">
+                    <StackPanel Margin="0">
                         <StackPanel x:Name="DetailData"/>
                         <StackPanel x:Name="DetailMid"/>
                         <StackPanel x:Name="DetailData2"/>
@@ -715,9 +733,9 @@
                 </ScrollViewer>
 
                 <!-- notas de atualização -->
-                <ScrollViewer Grid.Row="1" Style="{StaticResource OverlayScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
+                <ScrollViewer Grid.Row="1" Style="{StaticResource PageScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
                               Visibility="{Binding NotesVisibility}">
-                    <StackPanel x:Name="NotesList" Margin="12,0,12,12"/>
+                    <StackPanel x:Name="NotesList" Margin="0"/>
                 </ScrollViewer>
 
                 </Grid>
