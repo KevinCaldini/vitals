@@ -1,5 +1,13 @@
 # Notas de atualização do Vitals
 
+## 1.9.0
+- Novo: overlay de desempenho na tela. Nos cards Processador, Placa de vídeo e Memória RAM há um ícone de tela ao lado do ">" que liga ou desliga cada um no overlay. O FPS (atual, mínimo, médio e máximo) aparece junto sempre que pelo menos um estiver ligado.
+- O overlay não pega cliques nem o foco do jogo e fica por cima das outras janelas. Mede o FPS de jogos em DirectX, OpenGL e Vulkan (como o Minecraft Java). Em tela cheia exclusiva nenhuma janela fica por cima; use tela cheia sem bordas.
+- Nas configurações, seção Overlay: posição em 9 lugares da tela, tamanho do texto, cor de cada texto, cor e opacidade do fundo e "Zerar FPS".
+- Novo: a tela Internet ganhou duas abas no topo. "Visão geral" tem tudo o que já existia, e "Ferramentas" mostra os detalhes da rede (IPs, gateway, máscara, classe da rede, DNS e interface, com botão de copiar).
+- Novo: troca de DNS com um clique (Automático, Cloudflare, Google, AdGuard ou Personalizado) e teste de ping para comparar os servidores.
+- Visual: a janela do Vitals ficou 8 px mais larga.
+
 ## 1.8.0
 - Novo: "Consumo por aplicativo" na tela Internet. Mostra quanto cada programa está baixando e enviando agora, com o ícone e o nome, do que mais usa para o que menos usa.
 - Novo: botão "Cortar" em cada programa, que corta a internet só dele pelo Firewall do Windows (a placa de rede não é desligada), e "Liberar" para devolver. Os programas cortados ficam no topo da lista com a etiqueta "Bloqueado", mesmo depois de reiniciar.
