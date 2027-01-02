@@ -279,7 +279,7 @@ namespace Vitals
             {
                 if (value != _page) PageChanging?.Invoke(_page, value);
                 Set(ref _page, value);
-                foreach (var n in new[] { nameof(MainVisibility), nameof(SettingsVisibility), nameof(NotesVisibility), nameof(DiagVisibility), nameof(StartupVisibility), nameof(SpaceVisibility), nameof(DetailVisibility), nameof(BackVisibility), nameof(GearVisibility), nameof(HeaderText) }) Raise(n);
+                foreach (var n in new[] { nameof(MainVisibility), nameof(SettingsVisibility), nameof(NotesVisibility), nameof(DiagVisibility), nameof(StartupVisibility), nameof(SpaceVisibility), nameof(DetailVisibility), nameof(NetTabsVisibility), nameof(BackVisibility), nameof(GearVisibility), nameof(HeaderText) }) Raise(n);
             }
         }
         static Visibility V(bool b) => b ? Visibility.Visible : Visibility.Collapsed;
@@ -292,6 +292,8 @@ namespace Vitals
         public string SpaceTitle { get; set; } = "Espaço no disco";
         public Visibility DetailVisibility => V(_page == "detail");
         public string DetailTitle { get; set; } = "";
+        public string DetailKind { get; set; } = "";
+        public Visibility NetTabsVisibility => V(_page == "detail" && DetailKind == "net");
         public Visibility BackVisibility => V(_page != "main");
         public Visibility GearVisibility => V(_page == "main" && !_edit);
 

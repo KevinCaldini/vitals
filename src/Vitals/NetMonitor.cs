@@ -282,6 +282,8 @@ namespace Vitals
         static (string isp, string city, DateTime at)? _isp;
 
         /// <summary>Nome do provedor e cidade, pelo endereço público (cache de 6 horas).</summary>
+        public static string PublicIp { get; private set; }   // vem junto com o provedor (ipinfo.io)
+
         public static async Task<(string Isp, string City)> ProviderAsync()
         {
             if (_isp.HasValue && (DateTime.Now - _isp.Value.at).TotalHours < 6) return (_isp.Value.isp, _isp.Value.city);
@@ -291,6 +293,7 @@ namespace Vitals
                 using var doc = JsonDocument.Parse(json);
                 var r = doc.RootElement;
                 string org = r.TryGetProperty("org", out var o) ? o.GetString() : null;
+                if (r.TryGetProperty("ip", out var ipv)) PublicIp = ipv.GetString();
                 if (org != null) org = Regex.Replace(org, @"^AS\d+\s+", "");
                 org = CleanIsp(org);
                 string city = r.TryGetProperty("city", out var ci) ? ci.GetString() : null;

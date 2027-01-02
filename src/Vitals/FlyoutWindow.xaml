@@ -461,6 +461,27 @@
                         <TextBlock Text="{Binding NetUp}" FontSize="11.5" Foreground="{DynamicResource C_D6D6D6}" Margin="3,0,0,1" VerticalAlignment="Center"/>
                     </StackPanel>
                     </Button>
+                    <!-- abas da tela Internet: Visão geral e Ferramentas (só ícones, sem rolagem) -->
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="{Binding NetTabsVisibility}">
+                        <Button x:Name="NetTabOverview" Style="{StaticResource IconButton}" Width="30" Height="28" Margin="2,-4,0,-4" Click="OnNetTab" ToolTip="Visão geral">
+                            <Grid Width="30" Height="28">
+                                <Path x:Name="NetTabOverviewIcon" Width="14" Height="14" Stretch="Uniform" Data="M1.5,9.5 H5 L7.2,4 L10.6,15 L12.6,9.5 H16.5" StrokeThickness="1.3"
+                                      StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                                <Border x:Name="NetTabOverviewDot" Width="12" Height="2.5" CornerRadius="1.25" Background="{DynamicResource C_4CC2FF}"
+                                        VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,1" Visibility="Collapsed"/>
+                            </Grid>
+                        </Button>
+                        <Button x:Name="NetTabTools" Style="{StaticResource IconButton}" Width="30" Height="28" Margin="2,-4,0,-4" Click="OnNetTab" ToolTip="Ferramentas: detalhes da rede e DNS">
+                            <Grid Width="30" Height="28">
+                                <Path x:Name="NetTabToolsIcon" Width="14" Height="14" Stretch="Uniform" Data="M13.2,1.8 A4,4 0 0 0 9.4,7.2 L2.6,14 A1.6,1.6 0 0 0 4.9,16.3 L11.7,9.5 A4,4 0 0 0 17.1,5.7 L14.6,8.2 L12.4,7.8 L12,5.6 Z" StrokeThickness="1.3"
+                                      StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                                <Border x:Name="NetTabToolsDot" Width="12" Height="2.5" CornerRadius="1.25" Background="{DynamicResource C_4CC2FF}"
+                                        VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,1" Visibility="Collapsed"/>
+                            </Grid>
+                        </Button>
+                    </StackPanel>
                     <Button Grid.Column="3" Style="{StaticResource IconButton}" Width="28" Height="28" Margin="0,-4,0,-4" Click="OnToggleEdit"
                             ToolTip="{Binding EditTooltip}" Visibility="{Binding MainVisibility}">
                         <Path Width="13" Height="13" Stretch="Uniform" Data="{Binding EditIcon}"
@@ -763,12 +784,16 @@
                 <!-- mais dados e ajustes de um card (setinha) -->
                 <ScrollViewer Grid.Row="1" x:Name="DetailScroll" Style="{StaticResource PageScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
                               Visibility="{Binding DetailVisibility}">
-                    <StackPanel Margin="0">
-                        <StackPanel x:Name="DetailData"/>
-                        <StackPanel x:Name="DetailMid"/>
-                        <StackPanel x:Name="DetailData2"/>
-                        <StackPanel x:Name="DetailAdjust"/>
-                    </StackPanel>
+                    <Grid Margin="0">
+                        <StackPanel x:Name="DetailOverview">
+                            <StackPanel x:Name="DetailData"/>
+                            <StackPanel x:Name="DetailMid"/>
+                            <StackPanel x:Name="DetailData2"/>
+                            <StackPanel x:Name="DetailAdjust"/>
+                        </StackPanel>
+                        <!-- Internet → Ferramentas -->
+                        <StackPanel x:Name="DetailTools" Visibility="Collapsed"/>
+                    </Grid>
                 </ScrollViewer>
 
                 <!-- notas de atualização -->

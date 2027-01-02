@@ -32,6 +32,8 @@ namespace Vitals
             _distOpen = false;
             _sleepJustSet = false;
             VM.DetailTitle = title;
+            VM.DetailKind = key;
+            SetNetTab(0, false);   // a tela Internet sempre abre na Visão geral
             VM.Page = "detail";
             DetailMid.Children.Clear();
             if (key == "net") DetailMid.Children.Add(NetAppsSection());   // "Consumo por aplicativo": a mesma seção de antes, já com os dados
@@ -48,6 +50,7 @@ namespace Vitals
             if (VM.Page != "detail" || _detailKey == null) return;
             // RAM: lê a lista de programas fora da linha da tela; quando chega, a tela é redesenhada
             if (_detailKey == "ram") { if ((DateTime.Now - _ramAt).TotalSeconds >= 1.8) StartRamSample(); return; }
+            if (_detailKey == "net" && _netTab == 1) return;   // aba Ferramentas: nada para redesenhar a cada leitura
             double every = _detailKey == "energy" ? 5 : _detailKey == "net" ? 3 : 2;
             if ((DateTime.Now - _detailAt).TotalSeconds < every) return;
             if ((DateTime.Now - LastWheel).TotalSeconds < 1.5) return;   // não redesenha no meio da rolagem
